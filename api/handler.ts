@@ -1,9 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "http";
 import { createApiApp } from "../apiApp";
 
-const apiApp = createApiApp();
+let cachedApp: ReturnType<typeof createApiApp> | null = null;
 
-export default function handler(req: IncomingMessage & { url?: string; originalUrl?: string; query?: Record<string, any> }, res: ServerResponse) {
+export default async function handler(
+  req: IncomingMessage & { url?: string; originalUrl?: string; query?: Record<string, any> },
+  res: ServerResponse
+) {
   try {
     const parsedUrl = new URL(req.url || "/", "http://localhost");
     const apiPathParam =
@@ -18,16 +21,31 @@ export default function handler(req: IncomingMessage & { url?: string; originalU
       req.url = nextUrl;
       req.originalUrl = nextUrl;
     }
-  } catch {
-    // Keep original req.url if URL parsing fails
-  }
 
-  return new Promise<void>((resolve, reject) => {
-    res.once("finish", () => resolve());
-    res.once("close", () => resolve());
-    (apiApp as any)(req, res, (err?: any) => {
-      if (err) reject(err);
-      else resolve();
+    if (!cachedApp) {
+      cachedApp = createApiApp();
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = (err?: any) => {
+        if (settled) return;
+        settled = true;
+        if (err) reject(err);
+        else resolve();
+      };
+      res.once("finish", () => done());
+      res.once("close", () => done());
+      (cachedApp as any)(req, res, (err?: any) => {
+        done(err);
+      });
     });
-  });
+  } catch (err: any) {
+    console.error("[Vercel API Handler Error]:", err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify({ success: false, error: err?.message || "Erro interno na API." }));
+    }
+  }
 }
