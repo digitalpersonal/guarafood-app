@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && esbuild vercelApiEntry.ts --bundle --platform=node --format=cjs --packages=external --footer:js=\"if(module.exports&&module.exports.default){module.exports=module.exports.default;}\" --outfile=api/handler.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit"
   },

@@ -2,7 +2,11 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/api/((?!fiscal/).*)",
+      "source": "/api/fiscal/:action",
+      "destination": "/api/fiscal?action=:action"
+    },
+    {
+      "source": "/api/((?!fiscal(?:/|$)).*)",
       "destination": "/api/handler?__api_path=$1"
     },
     {
