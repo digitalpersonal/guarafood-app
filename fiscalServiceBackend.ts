@@ -563,7 +563,7 @@ export async function handleEmitNfe(rawBody: any): Promise<FiscalHttpResult> {
       tipo_documento: "1",
       finalidade_emissao: "1",
       local_destino: "1",
-      presenca_comprador: order.customerAddress?.street ? "4" : "1",
+      presenca_comprador: "1",
       consumidor_final: "1",
       modalidade_frete: "9",
       cnpj_emitente: cleanCnpj,
