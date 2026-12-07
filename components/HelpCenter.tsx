@@ -1,782 +1,1376 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { APP_VERSION } from './VersionChecker';
 import FiscalSetupGuide from './FiscalSetupGuide';
 
+type HelpCategory =
+  | 'Todos'
+  | 'Iniciante & Operação'
+  | 'Salão & Garçons'
+  | 'Cardápio & Entregas'
+  | 'Impressão & Sistema'
+  | 'Vendas & Clientes'
+  | 'Financeiro & Fiscal';
+
 interface HelpSection {
-    id: string;
-    title: string;
-    icon: string;
-    badge?: string;
-    content: React.ReactNode;
+  id: string;
+  number: string;
+  title: string;
+  shortTitle: string;
+  icon: string;
+  category: Exclude<HelpCategory, 'Todos'>;
+  badge?: string;
+  summary: string;
+  keywords: string;
+  content: React.ReactNode;
 }
 
-const HelpCenter: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-    const [activeSection, setActiveSection] = useState('como-usar');
-    const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
+const CATEGORIES: HelpCategory[] = [
+  'Todos',
+  'Iniciante & Operação',
+  'Salão & Garçons',
+  'Cardápio & Entregas',
+  'Impressão & Sistema',
+  'Vendas & Clientes',
+  'Financeiro & Fiscal',
+];
 
-    const handleCopyCommand = (text: string, label: string) => {
-        navigator.clipboard.writeText(text);
-        setCopiedCommand(label);
-        setTimeout(() => setCopiedCommand(null), 2500);
-    };
+interface HelpCenterProps {
+  onBack?: () => void;
+  embedded?: boolean;
+}
 
-    const sections: HelpSection[] = [
-        {
-            id: 'como-usar',
-            title: 'Como usar o GuaraFood',
-            icon: '🚀',
-            badge: 'Iniciante',
-            content: (
-                <div className="space-y-8">
-                    <div className="bg-gradient-to-r from-orange-600 to-amber-500 p-8 rounded-3xl text-white shadow-2xl">
-                        <h3 className="text-3xl font-black mb-3">Bem-vindo ao GuaraFood!</h3>
-                        <p className="text-lg opacity-90 leading-relaxed">
-                            Vamos transformar a operação do seu restaurante? Aqui está um guia prático para você dominar as funcionalidades essenciais e faturar mais com o nosso sistema.
-                        </p>
-                    </div>
+const HelpCenter: React.FC<HelpCenterProps> = ({ onBack, embedded = false }) => {
+  const [activeSectionId, setActiveSectionId] = useState<string>('visao-geral');
+  const [selectedCategory, setSelectedCategory] = useState<HelpCategory>('Todos');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [viewAllMode, setViewAllMode] = useState<boolean>(false);
+  const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white border-2 border-orange-100 p-6 rounded-3xl shadow-sm hover:shadow-md transition-shadow">
-                            <span className="text-4xl mb-4 block">📦</span>
-                            <h4 className="font-black text-gray-900 text-lg mb-2">1. Gestão de Pedidos (Delivery e Salão)</h4>
-                            <p className="text-sm text-gray-600 leading-relaxed">
-                                Acompanhe tudo em tempo real. No painel de pedidos, aceite novas solicitações, monitore o tempo de preparo na cozinha (KDS) e despache para entrega ou mesa. Mantenha o cliente sempre atualizado.
-                            </p>
-                        </div>
-                        <div className="bg-white border-2 border-emerald-100 p-6 rounded-3xl shadow-sm hover:shadow-md transition-shadow">
-                            <span className="text-4xl mb-4 block">🍕</span>
-                            <h4 className="font-black text-gray-900 text-lg mb-2">2. Configuração do Cardápio</h4>
-                            <p className="text-sm text-gray-600 leading-relaxed">
-                                Mantenha seu menu irresistível! Vá em <em>Menu</em> para cadastrar pratos com fotos, preços, tamanhos e adicionais. Pause itens indisponíveis instantaneamente para evitar pedidos frustrados.
-                            </p>
-                        </div>
-                        <div className="bg-white border-2 border-blue-100 p-6 rounded-3xl shadow-sm hover:shadow-md transition-shadow">
-                            <span className="text-4xl mb-4 block">📢</span>
-                            <h4 className="font-black text-gray-900 text-lg mb-2">3. Ativar Promoções</h4>
-                            <p className="text-sm text-gray-600 leading-relaxed">
-                                Aumente as vendas! Em <em>Marketing</em> &rarr; <em>Banners</em>, suba artes de promoções que aparecem no topo do cardápio online do cliente. Use cupons de desconto para fidelizar.
-                            </p>
-                        </div>
-                        <div className="bg-white border-2 border-purple-100 p-6 rounded-3xl shadow-sm hover:shadow-md transition-shadow">
-                            <span className="text-4xl mb-4 block">💰</span>
-                            <h4 className="font-black text-gray-900 text-lg mb-2">4. Controle Financeiro</h4>
-                            <p className="text-sm text-gray-600 leading-relaxed">
-                                Veja o que entra e sai. Monitore as vendas por canal, controle o fluxo de caixa, lance despesas diárias e entenda seu lucro líquido real ao final de cada dia.
-                            </p>
-                        </div>
-                    </div>
+  const handleCopyCommand = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedCommand(label);
+    setTimeout(() => setCopiedCommand(null), 2500);
+  };
+
+  const sections: HelpSection[] = useMemo(
+    () => [
+      {
+        id: 'visao-geral',
+        number: '01',
+        title: 'Visão Geral, Fluxo do Dia & Perfis de Acesso',
+        shortTitle: 'Visão Geral & Perfis',
+        icon: '🚀',
+        category: 'Iniciante & Operação',
+        badge: 'Comece Aqui',
+        summary:
+          'Entenda a estrutura do GuaraFood, como instalar como aplicativo (PWA), o que cada cargo enxerga e por que configurar não interrompe pedidos.',
+        keywords:
+          'inicio comecar visao geral pwa aplicativo celular navegador configuracoes pedidos segundo plano admin gerente atendente garcom cozinha contador',
+        content: (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-500 p-6 sm:p-7 rounded-2xl text-white shadow-lg">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="bg-white/20 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Guia Definitivo GuaraFood • v{APP_VERSION}
+                </span>
+                <span className="bg-emerald-500/90 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Operação 100% em Tempo Real
+                </span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black mb-2">
+                Tudo o que seu restaurante precisa dominar em um só lugar
+              </h3>
+              <p className="text-sm text-orange-50 leading-relaxed">
+                O GuaraFood une <strong>Vitrine Online (Delivery/Retirada)</strong>,{' '}
+                <strong>Salão (Mesas, Comandas e Garçons)</strong>, <strong>Cozinha (KDS)</strong>,{' '}
+                <strong>Impressão Térmica Silenciosa</strong>, <strong>Financeiro</strong> e{' '}
+                <strong>Emissão de NFC-e (SEFAZ)</strong> no mesmo painel.
+              </p>
+            </div>
+
+            {/* Regra de Ouro da Operação */}
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3">
+              <span className="text-2xl shrink-0">🛡️</span>
+              <div className="text-xs sm:text-sm text-emerald-900 space-y-1">
+                <p className="font-black">
+                  Posso mexer nas Configurações enquanto o restaurante está aberto?
+                </p>
+                <p className="text-emerald-800 leading-relaxed">
+                  <strong>Sim, com 100% de segurança!</strong> Mesmo enquanto você edita o cardápio, ajusta taxas ou consulta relatórios dentro de <strong>Configurações</strong>, o motor de pedidos continua rodando em segundo plano: novos pedidos continuam sendo recebidos, o alerta sonoro continua tocando e a impressão automática dispara normalmente.
+                </p>
+              </div>
+            </div>
+
+            {/* Estrutura do Sistema */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                1. As 3 Áreas Principais do GuaraFood
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-xs space-y-1.5">
+                  <span className="text-2xl block">📱</span>
+                  <h5 className="font-black text-gray-900 text-sm">1. Vitrine Pública do Cliente</h5>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Link exclusivo do seu restaurante e QR Code das mesas. O cliente escolhe itens, personaliza sabores/adicionais, aplica cupom, paga via Pix ou escolhe pagamento na entrega e acompanha o status em tempo real.
+                  </p>
                 </div>
-            )
-        },
-        {
-            id: 'mesas',
-            title: 'Gestão de Mesas, Comandas e Garçons',
-            icon: '🪑',
-            badge: 'Completo',
-            content: (
-                <div className="space-y-8">
-                    {/* Destaque Inicial */}
-                    <div className="bg-gradient-to-br from-orange-500 via-orange-600 to-amber-600 p-6 rounded-2xl text-white shadow-lg">
-                        <div className="flex items-center gap-3 mb-2">
-                            <span className="text-3xl">📱</span>
-                            <h3 className="text-xl font-black tracking-tight">Módulo Salão & Comandas na Palma da Mão</h3>
-                        </div>
-                        <p className="text-orange-50 text-sm leading-relaxed">
-                            O módulo de Mesas do <strong>GuaraFood</strong> foi desenhado para operar com máxima velocidade e agilidade em <strong>smartphones de garçons, tablets de salão e computadores de caixa</strong>. Garçons lançam pedidos diretamente na mesa do cliente, enviam para a cozinha sem papel e fecham contas com divisão de pagamentos em segundos.
-                        </p>
-                    </div>
-
-                    {/* 1. Como Funciona para os Garçons */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">1</div>
-                            <h4 className="font-black text-gray-800 text-lg">Acesso e Uso no Celular do Garçom</h4>
-                        </div>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            Os garçons podem acessar o sistema diretamente pelo navegador de seus celulares (ou instalando o aplicativo PWA). O sistema possui um <strong>Modo Garçom dedicado</strong> que simplifica a interface:
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-                                <h5 className="font-black text-gray-800 text-sm mb-1 flex items-center gap-1.5">
-                                    <span>🔐</span>
-                                    <span>PIN de Acesso Rápido</span>
-                                </h5>
-                                <p className="text-xs text-gray-600 leading-relaxed">
-                                    Cada garçom pode ter seu código PIN individual de 4 dígitos. Ao digitar o PIN, o garçom assume a comanda e todos os pedidos lançados ficam registrados com seu nome para fins de comissão e controle.
-                                </p>
-                            </div>
-                            <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-                                <h5 className="font-black text-gray-800 text-sm mb-1 flex items-center gap-1.5">
-                                    <span>⚡</span>
-                                    <span>Sem Papel ou Erros de Letra</span>
-                                </h5>
-                                <p className="text-xs text-gray-600 leading-relaxed">
-                                    O garçom não precisa mais de bloco de notas ou caneta. O pedido é digitado com opções claras de sabores, adicionais e observações, evitando erros de interpretação na cozinha.
-                                </p>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* 2. Mapa de Mesas em Tempo Real */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">2</div>
-                            <h4 className="font-black text-gray-800 text-lg">Mapa Visual do Salão em Tempo Real</h4>
-                        </div>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            Ao acessar a aba <strong>Mesas</strong>, o salão é exibido em um grid intuitivo com mesas numeradas. O status de cada mesa é identificado por cores dinâmicas:
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                            <div className="p-4 bg-emerald-50 border-2 border-emerald-200 rounded-xl">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    <span className="font-black text-xs text-emerald-800 uppercase">Mesa Livre (Verde)</span>
-                                </div>
-                                <p className="text-xs text-emerald-700 font-medium">Mesa desocupada e pronta para receber novos clientes com 1 clique.</p>
-                            </div>
-                            <div className="p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <span className="w-3.5 h-3.5 rounded-full bg-orange-500"></span>
-                                    <span className="font-black text-xs text-orange-800 uppercase">Mesa Ocupada (Laranja)</span>
-                                </div>
-                                <p className="text-xs text-orange-700 font-medium">Contém comanda aberta. Mostra o tempo de permanência e o total consumido em tempo real.</p>
-                            </div>
-                            <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-xl">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <span className="w-3.5 h-3.5 rounded-full bg-blue-500"></span>
-                                    <span className="font-black text-xs text-blue-800 uppercase">Conta Solicitada (Azul)</span>
-                                </div>
-                                <p className="text-xs text-blue-700 font-medium">Cliente pediu a pré-conta ou está aguardando fechamento e pagamento.</p>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* 3. Abertura de Mesas e Múltiplas Comandas */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">3</div>
-                            <h4 className="font-black text-gray-800 text-lg">Abertura de Mesas e Múltiplas Comandas por Mesa</h4>
-                        </div>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            O garçom pode abrir uma mesa de forma rápida e organizar o atendimento mesmo em grupos grandes:
-                        </p>
-                        <div className="bg-gray-50 border border-gray-200 p-4 rounded-xl space-y-3 text-sm text-gray-700">
-                            <div className="flex items-start gap-2">
-                                <span className="font-bold text-orange-600">✓</span>
-                                <div><strong>Abrir Mesa com 1 Toque:</strong> Basta clicar sobre o número da mesa vazia. A comanda é criada instantaneamente.</div>
-                            </div>
-                            <div className="flex items-start gap-2">
-                                <span className="font-bold text-orange-600">✓</span>
-                                <div><strong>Identificação do Cliente / Garçom:</strong> Opcionalmente, adicione o nome do cliente ou o número de pessoas para facilitar o atendimento.</div>
-                            </div>
-                            <div className="flex items-start gap-2">
-                                <span className="font-bold text-orange-600">✓</span>
-                                <div><strong>Múltiplas Comandas na Mesma Mesa (Comanda Individual):</strong> Uma mesma mesa pode conter várias comandas separadas (ex: <em>Mesa 04 - Comanda Lucas</em> e <em>Mesa 04 - Comanda Juliana</em>). Isso permite que cada amigo acompanhe e pague apenas o que consumiu!</div>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* 4. Lançamento Ágil de Itens e Venda por Quilo */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">4</div>
-                            <h4 className="font-black text-gray-800 text-lg">Lançamento de Pedidos, Observações e Venda por Peso</h4>
-                        </div>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            Ao tocar em <strong>"Adicionar Itens"</strong> na comanda aberta:
-                        </p>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-                                <h5 className="font-black text-gray-800 text-sm mb-1">🔍 Busca Ágil e Complementos</h5>
-                                <p className="text-xs text-gray-600 leading-relaxed">
-                                    Encontre produtos em milissegundos digitando qualquer parte do nome ou filtrando por categoria. Personalize tamanhos, sabores múltiplos de pizza (meia a meia) e adicionais extras.
-                                </p>
-                            </div>
-                            <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-                                <h5 className="font-black text-gray-800 text-sm mb-1">📝 Observações Especiais para a Cozinha</h5>
-                                <p className="text-xs text-gray-600 leading-relaxed">
-                                    Adicione notas detalhadas em cada item com facilidade (ex: <em>"sem cebola"</em>, <em>"ao ponto para mal"</em>, <em>"copo com gelo e limão"</em>).
-                                </p>
-                            </div>
-                            <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm md:col-span-2">
-                                <h5 className="font-black text-gray-800 text-sm mb-1">⚖️ Venda por Peso / Balança (Self-Service e Marmitex)</h5>
-                                <p className="text-xs text-gray-600 leading-relaxed">
-                                    O GuaraFood possui suporte nativo a comida por quilo. Ao selecionar itens configurados por peso, basta digitar a quantidade em gramas (ex: <strong>480g</strong>) e o sistema calcula o valor monetário exato automaticamente.
-                                </p>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* 5. Envio Inteligente para a Cozinha */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">5</div>
-                            <h4 className="font-black text-gray-800 text-lg">Disparo Inteligente para Cozinha e Bar (Impressão Sem Duplicidade)</h4>
-                        </div>
-                        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-sm leading-relaxed space-y-2">
-                            <div className="flex items-center gap-2 font-black text-amber-800">
-                                <span>👨‍🍳</span>
-                                <span>Como Funciona o Envio Diferencial de Itens:</span>
-                            </div>
-                            <p className="text-xs text-amber-800 leading-relaxed">
-                                Quando o garçom clica em <strong>"Enviar para Cozinha"</strong>, o GuaraFood filtra e envia para a impressora ou tela KDS <strong>apenas os itens que foram adicionados nesta nova rodada</strong>.
-                            </p>
-                            <p className="text-xs text-amber-800 leading-relaxed">
-                                Itens de rodadas anteriores que já foram preparados <strong>nunca saem duplicados</strong>, mantendo a cozinha 100% organizada e economizando bobina de papel!
-                            </p>
-                        </div>
-                    </section>
-
-                    {/* 6. Fechamento, Divisão de Pagamentos e Mensalistas */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">6</div>
-                            <h4 className="font-black text-gray-800 text-lg">Fechamento de Conta, Divisão de Pagamentos e Mensalistas</h4>
-                        </div>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            O processo de fechamento e cobrança foi projetado para ser flexível e seguro:
-                        </p>
-                        <div className="space-y-2 text-sm">
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <strong>📄 Conferência de Mesa (Pré-Conta):</strong> Clique no botão <em>"Imprimir Conta"</em> para gerar o cupom detalhado de conferência e levar à mesa do cliente com todos os itens consumidos, subtotal e chave Pix QR Code.
-                            </div>
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <strong>💳 Pagamentos Múltiplos e Parciais:</strong> Se a conta der R$ 120,00, a mesa pode pagar R$ 50 no Pix, R$ 40 no Cartão e R$ 30 em Dinheiro. O sistema abate os valores e exibe o saldo devedor restante em tempo real até zerar a conta.
-                            </div>
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <strong>💵 Cálculo de Troco Automático:</strong> Digite o valor entregue pelo cliente em dinheiro e o sistema calcula instantaneamente o troco exato a ser devolvido.
-                            </div>
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <strong>🤝 Transferência para Mensalista ("Fiado" Corporativo):</strong> Se o cliente for mensalista ou empresa cadastrada, o saldo da mesa pode ser transferido diretamente para a conta dele pelo telefone/nome, acumulando no extrato mensal.
-                            </div>
-                            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800">
-                                <strong>🔒 Trava de Segurança:</strong> O sistema não permite encerrar a mesa se ainda houver saldo pendente, prevenindo perdas financeiras no salão.
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* 7. Autoatendimento por QR Code na Mesa */}
-                    <section className="space-y-3">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm">7</div>
-                            <h4 className="font-black text-gray-800 text-lg">Autoatendimento por QR Code na Mesa</h4>
-                        </div>
-                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl text-purple-900 text-sm leading-relaxed">
-                            Coloque um display acrílico ou adesivo com o QR Code na mesa. O cliente aponta a câmera do celular, o cardápio abre automaticamente identificado com o número daquela mesa, e os pedidos enviados entram direto na comanda do salão e na tela do KDS/Cozinha!
-                        </div>
-                    </section>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-xs space-y-1.5">
+                  <span className="text-2xl block">📦</span>
+                  <h5 className="font-black text-gray-900 text-sm">2. Tela Operacional de Pedidos</h5>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Onde o caixa, atendente, cozinha e garçons trabalham durante o expediente: abas rápidas de <em>Pedidos</em>, <em>Mesas</em>, <em>Comandas</em>, <em>Monitor Garçom</em> e atalho rápido de <em>Frete</em> e <em>Link de Divulgação</em>.
+                  </p>
                 </div>
-            )
-        },
-        {
-            id: 'impressao',
-            title: 'Impressão Térmica Automática (Chrome Kiosk-Printing)',
-            icon: '🖨️',
-            badge: 'Essencial',
-            content: (
-                <div className="space-y-8">
-                    {/* Destaque Inicial */}
-                    <div className="bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-6 rounded-2xl text-white shadow-xl">
-                        <div className="flex items-center gap-3 mb-2">
-                            <span className="text-3xl">⚡</span>
-                            <h3 className="text-xl font-black tracking-tight">Impressão Silenciosa e Instantânea via Chrome Kiosk-Printing</h3>
-                        </div>
-                        <p className="text-gray-300 text-sm leading-relaxed">
-                            O <strong>GuaraFood</strong> utiliza o recurso nativo de <strong>Kiosk Printing do Google Chrome</strong>. Isso significa que você <strong>NÃO precisa instalar programas intermediários pesados ou de terceiros (como QZ Tray ou PrintNode)</strong>.
-                            <br/><br/>
-                            Com o parâmetro <code className="bg-orange-600/30 text-orange-300 px-2 py-0.5 rounded font-mono">--kiosk-printing</code> configurado no atalho do Chrome, os cupons são enviados <strong>diretamente para a impressora padrão em milissegundos, sem abrir nenhuma janela ou pop-up de confirmação na tela!</strong>
-                        </p>
-                    </div>
-
-                    {/* Vantagens */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl">
-                            <p className="font-black text-xs text-orange-800 uppercase mb-1">🚀 100% Automático</p>
-                            <p className="text-xs text-orange-700">Novos pedidos saem sozinhos na impressora térmica assim que chegam.</p>
-                        </div>
-                        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-                            <p className="font-black text-xs text-emerald-800 uppercase mb-1">🔇 Zero Pop-ups</p>
-                            <p className="text-xs text-emerald-700">Não abre caixas de diálogo do Windows para confirmar a impressão.</p>
-                        </div>
-                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-                            <p className="font-black text-xs text-blue-800 uppercase mb-1">📶 Centralizado</p>
-                            <p className="text-xs text-blue-700">Garçons pedem no celular e o computador do caixa imprime na hora.</p>
-                        </div>
-                    </div>
-
-                    {/* Passo a Passo de Configuração */}
-                    <section className="space-y-4">
-                        <h4 className="font-black text-gray-800 text-lg">Guia Passo a Passo de Configuração no Computador do Caixa</h4>
-
-                        {/* Passo 1 */}
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center">1</span>
-                                <h5 className="font-black text-gray-800 text-sm">Definir a Impressora Térmica como Padrão no Windows</h5>
-                            </div>
-                            <p className="text-xs text-gray-600 leading-relaxed ml-8">
-                                Conecte sua impressora térmica (USB, Rede Ethernet ou Bluetooth) ao computador. No Windows:
-                                <br/><span className="font-semibold text-gray-800">Menu Iniciar &rarr; Configurações &rarr; Dispositivos (ou Bluetooth e dispositivos) &rarr; Impressoras e Scanners</span>.
-                                <br/>Clique sobre a sua impressora térmica e escolha <strong>"Definir como Padrão"</strong>.
-                            </p>
-                        </div>
-
-                        {/* Passo 2 */}
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center">2</span>
-                                <h5 className="font-black text-gray-800 text-sm">Configurar o Parâmetro --kiosk-printing no Atalho do Chrome</h5>
-                            </div>
-                            <p className="text-xs text-gray-600 leading-relaxed ml-8">
-                                Na Área de Trabalho do seu computador:
-                                <br/>1. Clique com o <strong>botão direito</strong> no ícone do <strong>Google Chrome</strong> e selecione <strong>Propriedades</strong>.
-                                <br/>2. Na aba <strong>Atalho</strong>, localize o campo <strong>Destino (Target)</strong>.
-                                <br/>3. Vá até o final da linha (após as aspas finais <code className="bg-gray-200 px-1 rounded text-gray-800">...chrome.exe"</code>), dê <strong>um espaço</strong> e adicione o parâmetro:
-                            </p>
-
-                            <div className="ml-8 bg-gray-900 text-orange-400 p-3 rounded-xl font-mono text-xs flex items-center justify-between">
-                                <span>--kiosk-printing</span>
-                                <button
-                                    onClick={() => handleCopyCommand('--kiosk-printing', 'flag')}
-                                    className="bg-orange-600 hover:bg-orange-500 text-white px-3 py-1 rounded text-[11px] font-sans font-bold transition-all"
-                                >
-                                    {copiedCommand === 'flag' ? 'Copiado!' : 'Copiar'}
-                                </button>
-                            </div>
-
-                            <div className="ml-8 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
-                                <p className="font-bold mb-1">📌 Exemplo de como deve ficar o campo "Destino":</p>
-                                <code className="block bg-white p-2 rounded border border-blue-200 font-mono text-[11px] text-gray-800 overflow-x-auto">
-                                    "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing
-                                </code>
-                            </div>
-
-                            <p className="text-xs text-gray-500 ml-8">
-                                4. Clique em <strong>Aplicar</strong> e depois em <strong>OK</strong>.
-                                <br/>5. <strong>IMPORTANTE:</strong> Feche todas as janelas abertas do Google Chrome antes de abrir pelo novo atalho para que a configuração entre em vigor.
-                            </p>
-                        </div>
-
-                        {/* Passo 3 */}
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center">3</span>
-                                <h5 className="font-black text-gray-800 text-sm">Ajustar Margens e Cabeçalhos na Primeira Impressão</h5>
-                            </div>
-                            <p className="text-xs text-gray-600 leading-relaxed ml-8">
-                                Na primeira vez que for imprimir um cupom pelo Chrome:
-                            </p>
-                            <ul className="list-disc list-inside text-xs text-gray-600 space-y-1 ml-8">
-                                <li>Em <strong>Destino</strong>: Verifique se sua impressora térmica está selecionada.</li>
-                                <li>Em <strong>Mais Definições</strong>:
-                                    <ul className="list-circle list-inside ml-4 mt-0.5 space-y-0.5">
-                                        <li>Defina <strong>Margens</strong> como: <strong>Nenhuma</strong> (ou Mínima).</li>
-                                        <li>Desmarque a caixa <strong>"Cabeçalhos e rodapés"</strong> (para não imprimir data e URL no topo/rodapé da bobina).</li>
-                                    </ul>
-                                </li>
-                            </ul>
-                        </div>
-
-                        {/* Passo 4 */}
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-                            <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center">4</span>
-                                <h5 className="font-black text-gray-800 text-sm">Ativar o "Modo Servidor de Impressão" no GuaraFood</h5>
-                            </div>
-                            <p className="text-xs text-gray-600 leading-relaxed ml-8">
-                                Abra o GuaraFood pelo atalho configurado e acesse o menu <strong>Configurações (Config)</strong>:
-                            </p>
-                            <ul className="list-disc list-inside text-xs text-gray-600 space-y-1 ml-8">
-                                <li>Selecione a largura correta da sua bobina: <strong>80mm</strong> (padrão de balcão) ou <strong>58mm</strong> (bobina portátil).</li>
-                                <li>Ative a chave <strong>"Modo Servidor de Impressão"</strong> (ative apenas no computador conectado à impressora).</li>
-                                <li>Clique no botão <strong>"Imprimir Cupom de Teste"</strong> para validar a saída automática imediata do papel.</li>
-                            </ul>
-                        </div>
-                    </section>
-
-                    {/* Guia de Múltiplas Impressoras: Balcão e Cozinha + Celulares */}
-                    <section className="space-y-4 p-5 bg-gradient-to-br from-orange-50 to-amber-50/50 border-2 border-orange-200 rounded-2xl">
-                        <div className="flex items-center gap-2">
-                            <span className="text-2xl">🔀</span>
-                            <div>
-                                <h4 className="font-black text-gray-900 text-base">
-                                    Como Usar Múltiplas Impressoras (Balcão e Cozinha) e Celulares
-                                </h4>
-                                <p className="text-xs text-orange-800 font-medium">
-                                    Roteamento automático de comandas de produção e fechamentos de conta
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                            <div className="p-4 bg-white rounded-xl border border-orange-200 space-y-2 shadow-xs">
-                                <p className="font-black text-gray-900 flex items-center gap-1.5 text-sm">
-                                    <span>🍳</span> 1. Impressora da Cozinha / Bar
-                                </p>
-                                <p className="text-gray-600 leading-relaxed">
-                                    No computador, mini-PC ou tablet da Cozinha que está conectado à impressora dos cozinheiros:
-                                </p>
-                                <ul className="list-disc list-inside text-gray-700 space-y-1 pl-1">
-                                    <li>Abra o GuaraFood e vá em <strong>Configurações</strong>.</li>
-                                    <li>Ative <strong>"Estação de Impressão Automática"</strong>.</li>
-                                    <li>Selecione a função: <strong>"Cozinha / Bar"</strong>.</li>
-                                    <li><em>Pronto!</em> Este terminal imprimirá apenas as comandas com os pratos e bebidas a preparar.</li>
-                                </ul>
-                            </div>
-
-                            <div className="p-4 bg-white rounded-xl border border-orange-200 space-y-2 shadow-xs">
-                                <p className="font-black text-gray-900 flex items-center gap-1.5 text-sm">
-                                    <span>🛎️</span> 2. Impressora do Balcão / Caixa
-                                </p>
-                                <p className="text-gray-600 leading-relaxed">
-                                    No computador do Caixa que está conectado à impressora de atendimento/balcão:
-                                </p>
-                                <ul className="list-disc list-inside text-gray-700 space-y-1 pl-1">
-                                    <li>Abra o GuaraFood e vá em <strong>Configurações</strong>.</li>
-                                    <li>Ative <strong>"Estação de Impressão Automática"</strong>.</li>
-                                    <li>Selecione a função: <strong>"Balcão / Caixa"</strong>.</li>
-                                    <li><em>Pronto!</em> Este terminal imprimirá os pedidos de delivery, pedidos de balcão e as pré-contas de conferência das mesas.</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        <div className="p-4 bg-white rounded-xl border border-blue-200 text-xs text-gray-800 space-y-2">
-                            <div className="flex items-center gap-2 font-black text-blue-900">
-                                <span>📱</span>
-                                <span>Como Funciona a Impressão Feita Pelos Garçons no Celular:</span>
-                            </div>
-                            <p className="text-gray-600 leading-relaxed">
-                                Os garçons <strong>NÃO</strong> precisam ter impressora no celular e nem ativar o modo estação.
-                            </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                                <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-100">
-                                    <p className="font-black text-blue-900">1. Para Enviar à Cozinha:</p>
-                                    <p className="text-gray-600 mt-0.5">
-                                        Ao lançar o pedido na Mesa ou Comanda, o garçom clica em <strong>"Enviar Cozinha"</strong>. A comanda sai instantaneamente no papel da impressora da cozinha!
-                                    </p>
-                                </div>
-                                <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-100">
-                                    <p className="font-black text-blue-900">2. Para Pedir a Conta:</p>
-                                    <p className="text-gray-600 mt-0.5">
-                                        Quando o cliente pede a conta na mesa, o garçom clica em <strong>"Pedir Conta (Balcão)"</strong>. O cupom de conferência sai sozinho na impressora do caixa!
-                                    </p>
-                                </div>
-                            </div>
-                            <p className="text-[11px] text-gray-500 italic mt-1">
-                                * Se o garçom utilizar uma mini-impressora térmica Bluetooth portátil presa à cintura (58mm), ele também pode imprimir direto pelo celular usando o aplicativo RawBT Print Service para Android.
-                            </p>
-                        </div>
-                    </section>
-
-                    {/* Dica para Modo Totem / Tela Cheia */}
-                    <div className="p-4 bg-gray-900 text-white rounded-2xl space-y-2 shadow-md">
-                        <div className="flex items-center gap-2">
-                            <span className="text-xl">💡</span>
-                            <h5 className="font-bold text-sm text-orange-400">Dica Pro: Modo Quiosque em Tela Cheia (Caixa/Totem)</h5>
-                        </div>
-                        <p className="text-xs text-gray-300 leading-relaxed">
-                            Se você deseja que o Chrome abra o sistema em tela cheia sem barras de endereço ou abas (ideal para terminais de caixa dedicados), adicione também o parâmetro <code className="text-orange-300 font-mono">--kiosk</code>:
-                        </p>
-                        <div className="bg-black/50 p-2.5 rounded-lg font-mono text-[11px] text-orange-300 flex items-center justify-between">
-                            <span className="overflow-x-auto">--kiosk --kiosk-printing</span>
-                            <button
-                                onClick={() => handleCopyCommand('--kiosk --kiosk-printing', 'kiosk')}
-                                className="bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded text-[10px] font-sans font-bold ml-2 shrink-0"
-                            >
-                                {copiedCommand === 'kiosk' ? 'Copiado!' : 'Copiar'}
-                            </button>
-                        </div>
-                        <p className="text-[11px] text-gray-400">
-                            Para fechar o modo quiosque em tela cheia no teclado do computador, basta pressionar <strong>Alt + F4</strong>.
-                        </p>
-                    </div>
-
-                    {/* Dúvidas Frequentes da Impressão */}
-                    <section className="space-y-3">
-                        <h4 className="font-black text-gray-800 text-base">Solução de Dúvidas Frequentes</h4>
-                        <div className="space-y-2 text-xs">
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <p className="font-bold text-gray-800">P: A tela de visualização de impressão ainda está aparecendo?</p>
-                                <p className="text-gray-600 mt-1">R: Certifique-se de que fechou completamente o Google Chrome (inclusive no ícone ao lado do relógio do Windows) antes de abrir pelo atalho com o parâmetro <code className="bg-gray-200 px-1 rounded">--kiosk-printing</code>.</p>
-                            </div>
-                            <div className="p-3 bg-gray-50 border rounded-xl">
-                                <p className="font-bold text-gray-800">P: O texto está saindo cortado nas laterais do papel?</p>
-                                <p className="text-gray-600 mt-1">R: No painel do GuaraFood (aba <strong>🖨️ Impressoras</strong>), clique em <strong>Editar</strong> na sua impressora e selecione a largura correspondente: <strong>58mm</strong> ou <strong>80mm</strong>.</p>
-                            </div>
-                        </div>
-                    </section>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-xs space-y-1.5">
+                  <span className="text-2xl block">⚙️</span>
+                  <h5 className="font-black text-gray-900 text-sm">3. Painel de Configurações</h5>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Menu lateral esquerdo com todos os módulos de ajuste da loja: Alertas, Cardápio, Entregas, Horários, Impressoras, Equipe, Promoções, Kilo, Fidelidade, Clientes, Financeiro, Mensalistas e Notas Fiscais.
+                  </p>
                 </div>
-            )
-        },
-        {
-            id: 'fiscal-setup',
-            title: 'NFC-e & Emissão Fiscal',
-            icon: '🧾',
-            badge: 'SEFAZ',
-            content: (
-                <FiscalSetupGuide />
-            )
-        },
-        {
-            id: 'configuracoes',
-            title: 'Configurações e Otimização',
-            icon: '⚙️',
-            content: (
-                <div className="space-y-6">
-                    <div className="bg-gradient-to-r from-gray-800 to-gray-700 p-6 rounded-2xl text-white shadow-xl mb-8">
-                        <h3 className="text-lg font-black mb-2">O que o GuaraFood faz por você?</h3>
-                        <p className="text-sm text-gray-300 leading-relaxed">
-                            O GuaraFood centraliza toda a gestão do seu restaurante: desde o recebimento de pedidos via delivery e QR Code nas mesas, até o controle financeiro, gestão de estoque e fidelização de clientes. O menu de <strong>Configurações</strong> é o coração operacional onde você molda o sistema para o seu modelo de negócio.
-                        </p>
-                    </div>
-                    
-                    <h4 className="font-black text-gray-800 mb-4 text-lg">Central de Configurações Operacionais</h4>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Alertas Sonoros */}
-                        <div className="bg-orange-100 border-l-4 border-orange-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-orange-900 text-sm mb-1">🔔 Alertas Sonoros</h5>
-                            <p className="text-xs text-orange-800 mb-2">Ative o som de campainha para não perder nenhum pedido novo.</p>
-                            <p className="text-[11px] text-orange-800"><strong>Uso:</strong> Ideal para cozinhas ou caixas movimentados que não podem ficar olhando a tela o tempo todo.</p>
-                        </div>
+              </div>
+            </section>
 
-                        {/* Pagamentos */}
-                        <div className="bg-emerald-100 border-l-4 border-emerald-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-emerald-900 text-sm mb-1">💳 Pagamentos (Pix Dinâmico)</h5>
-                            <p className="text-xs text-emerald-800 mb-2">Configure sua chave Pix ou gateway (Mercado Pago/Asaas) para receber pagamentos automáticos.</p>
-                            <p className="text-[11px] text-emerald-800"><strong>Uso:</strong> O sistema gera o QR Code Pix automático no checkout online e nos cupons impressos.</p>
-                        </div>
+            {/* Instalação PWA */}
+            <section className="space-y-2 p-4 bg-indigo-50 border border-indigo-200 rounded-xl">
+              <h4 className="font-black text-indigo-950 text-sm flex items-center gap-2">
+                <span>📲</span>
+                <span>Como instalar o GuaraFood como Aplicativo (PWA) no PC e Celular</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-indigo-900 pt-1">
+                <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
+                  <p className="font-black mb-1">💻 No Windows / Notebook (Chrome ou Edge)</p>
+                  <p className="leading-relaxed text-indigo-800">
+                    No canto direito da barra de endereço do navegador, clique no ícone de monitor com seta (<strong>"Instalar GuaraFood"</strong>). Ele cria um atalho direto na Área de Trabalho e abre em janela própria, mais leve e sem distrações.
+                  </p>
+                </div>
+                <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
+                  <p className="font-black mb-1">📱 No Celular (Android e iPhone)</p>
+                  <p className="leading-relaxed text-indigo-800">
+                    No Android (Chrome): toque nos <strong>3 pontinhos &rarr; Instalar aplicativo</strong>. No iPhone (Safari): toque em <strong>Compartilhar &rarr; Adicionar à Tela de Início</strong>. Ideal para garçons e gerentes!
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+        ),
+      },
+      {
+        id: 'pedidos',
+        number: '02',
+        title: 'Tela de Pedidos (Delivery, Retirada & Cozinha KDS)',
+        shortTitle: 'Pedidos & Cozinha (KDS)',
+        icon: '📦',
+        category: 'Iniciante & Operação',
+        badge: 'Operação',
+        summary:
+          'Aprenda o ciclo completo do pedido na tela operacional: aceitar, enviar à cozinha, despachar motoboy, editar, cancelar e reimprimir.',
+        keywords:
+          'pedidos delivery retirada balcao kds cozinha aceitar preparo pronto a caminho entregue cancelar editar motivo reimprimir status pix pago',
+        content: (
+          <div className="space-y-6">
+            <p className="text-sm text-gray-600 leading-relaxed">
+              A aba <strong>Pedidos</strong> organiza todas as solicitações de Delivery e Retirada no Balcão em fluxo contínuo. Você pode usar apenas a tela digital (KDS na cozinha) ou combinar com impressoras térmicas automáticas.
+            </p>
 
-                        {/* Impressora */}
-                        <div className="bg-blue-100 border-l-4 border-blue-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-blue-900 text-sm mb-1">🖨️ Impressora Térmica</h5>
-                            <p className="text-xs text-blue-800 mb-2">Ajuste a largura (58mm/80mm) e ative a impressão automática para cozinha.</p>
-                            <p className="text-[11px] text-blue-800"><strong>Dica:</strong> Use o modo "Servidor de Impressão" no PC do caixa para imprimir pedidos de celulares dos garçons.</p>
-                        </div>
+            {/* Ciclo de Status */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                1. Ciclo Visual do Pedido (Passo a Passo)
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-4 bg-blue-50 rounded-xl border border-blue-200 space-y-1">
+                  <p className="text-[11px] font-black text-blue-900 uppercase">1. Novo / Pendente</p>
+                  <p className="text-xs text-blue-800 leading-relaxed">
+                    Acabou de chegar! O card pisca e toca a campainha. Confira itens, pagamento e clique em <strong>Aceitar / Iniciar Preparo</strong>.
+                  </p>
+                </div>
+                <div className="p-4 bg-orange-50 rounded-xl border border-orange-200 space-y-1">
+                  <p className="text-[11px] font-black text-orange-900 uppercase">2. Em Preparo (Cozinha)</p>
+                  <p className="text-xs text-orange-800 leading-relaxed">
+                    A cozinha está produzindo. Se a impressora automática estiver ligada, a comanda já saiu no papel da cozinha ao aceitar.
+                  </p>
+                </div>
+                <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 space-y-1">
+                  <p className="text-[11px] font-black text-emerald-900 uppercase">3. Pronto / A Caminho</p>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
+                    Para Delivery, selecione o <strong>Entregador</strong> e despache para o trajeto (contabiliza a taxa do motoboy no Financeiro). Para Balcão, avisa que pode retirar.
+                  </p>
+                </div>
+                <div className="p-4 bg-purple-50 rounded-xl border border-purple-200 space-y-1">
+                  <p className="text-[11px] font-black text-purple-900 uppercase">4. Finalizado / Entregue</p>
+                  <p className="text-xs text-purple-800 leading-relaxed">
+                    O pedido vai para o histórico e entra no faturamento líquido do Financeiro e na fila de emissão de NFC-e.
+                  </p>
+                </div>
+              </div>
+            </section>
 
-                        {/* Banners Promocionais */}
-                        <div className="bg-yellow-100 border-l-4 border-yellow-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-yellow-900 text-sm mb-1">📢 Banners Promocionais</h5>
-                            <p className="text-xs text-yellow-800 mb-2">Configure banners de destaque que aparecem no topo do cardápio online do cliente.</p>
-                            <p className="text-[11px] text-yellow-800"><strong>Como configurar:</strong> Vá em <em>Marketing</em> &rarr; <em>Banners</em>. Suba uma imagem atraente, coloque um título e um link (opcional) para aumentar a conversão de ofertas.</p>
-                        </div>
+            {/* Ações Importantes nos Cards */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                2. Ações Úteis Dentro de Cada Pedido
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">💳 Conferência de Pagamento (Pix Online vs Entrega)</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Pedidos pagos via <strong>Pix Automático (Mercado Pago/Asaas)</strong> exibem selo verde de <strong>PAGO</strong> automaticamente após o webhook confirmar. Pedidos para pagar na entrega mostram o meio escolhido (Cartão, Dinheiro + Troco para quanto).
+                  </p>
+                </div>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">🖨️ Reimpressão e Ações de Balcão</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Precisou de uma 2ª via para o motoboy ou para a cozinha? Clique no botão de <strong>Imprimir</strong> dentro do pedido a qualquer instante. Você também pode lançar um <strong>Novo Pedido Manual (Balcão/Telefone)</strong> direto no botão do topo da tela.
+                  </p>
+                </div>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">✏️ Edição e Cancelamento Seguro</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Caso o cliente ligue pedindo troca ou desistência, utilize os botões de editar ou cancelar no pedido. Pedidos cancelados saem do cálculo de faturamento líquido no Financeiro para não distorcer seu caixa.
+                  </p>
+                </div>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">🏷️ Etiqueta de Encomenda Programada</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Se o pedido for uma encomenda agendada para data/horário futuro, ele mostra data e hora programadas destacadas no card e no topo do cupom impresso para evitar confusão na linha de preparo.
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+        ),
+      },
+      {
+        id: 'garcons-salao',
+        number: '03',
+        title: 'Garçons, Mesas, Comandas Individuais & QR Code',
+        shortTitle: 'Mesas, Comandas & Garçons',
+        icon: '🪑',
+        category: 'Salão & Garçons',
+        badge: 'Completo',
+        summary:
+          'Domine todo o salão: mapa de mesas colorido, múltiplas comandas, envio diferencial à cozinha, divisão de conta, troco e QR Code na mesa.',
+        keywords:
+          'mesas comandas garcom salao celular abrir mesa multiplas comandas enviar cozinha sem duplicar pre-conta dividir pagamento parcial troco mensalista qr code autoatendimento monitor',
+        content: (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-br from-orange-500 via-orange-600 to-amber-600 p-5 sm:p-6 rounded-2xl text-white shadow-md">
+              <h3 className="text-lg sm:text-xl font-black mb-1.5">
+                📱 Módulo Salão & Comandas na Palma da Mão
+              </h3>
+              <p className="text-xs sm:text-sm text-orange-50 leading-relaxed">
+                O sistema de salão foi desenhado para <strong>smartphones de garçons, tablets e computadores de caixa</strong>. Garçons abrem mesas/comandas com login individual, disparam pedidos apenas novos para a cozinha sem duplicidade e solicitam fechamento no caixa em segundos.
+              </p>
+            </div>
 
-                        {/* Mensalistas */}
-                        <div className="bg-purple-100 border-l-4 border-purple-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-purple-900 text-sm mb-1">🤝 Mensalistas</h5>
-                            <p className="text-xs text-purple-800 mb-2">Gerencie clientes fiéis, funcionários ou empresas que pagam mensalmente.</p>
-                            <p className="text-[11px] text-purple-800"><strong>Exemplo:</strong> Clientes que almoçam todo dia e acertam a conta no fim do mês.</p>
-                        </div>
-                        
-                        {/* Venda por Peso */}
-                        <div className="bg-rose-100 border-l-4 border-rose-500 p-4 rounded-r-xl shadow-sm">
-                            <h5 className="font-black text-rose-900 text-sm mb-1">⚖️ Venda por Peso</h5>
-                            <p className="text-xs text-rose-800 mb-2">Habilite a venda por peso para buffets ou marmitas personalizadas.</p>
-                            <p className="text-[11px] text-rose-800"><strong>Uso:</strong> Garçom digita "480g" e o sistema calcula o valor baseado no preço do kg configurado.</p>
-                        </div>
-                    </div>
+            {/* 1. Login do Garçom */}
+            <section className="space-y-2.5">
+              <h4 className="font-black text-gray-900 text-base">
+                1. Acesso no Celular do Garçom e Monitor de Garçons
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900 text-sm">🔐 Login Individual (Sem PIN)</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Cada garçom entra no celular usando seu próprio <strong>e-mail e senha de 6 dígitos</strong> cadastrados em <em>Configurações &rarr; Equipe &amp; Acessos</em>. Não há mais códigos numéricos/PIN extras no meio da tela.
+                  </p>
                 </div>
-            )
-        },
-        {
-            id: 'operacao',
-            title: 'Operação (KDS e Cozinha)',
-            icon: '📋',
-            content: (
-                <div className="space-y-6">
-                    <section>
-                        <h4 className="font-black text-gray-800 mb-2">Painel de Pedidos (KDS em Tempo Real)</h4>
-                        <p className="text-sm text-gray-600 mb-4">
-                            Substitua o papel pelo digital. Coloque uma tela, monitor ou tablet na cozinha para acompanhar os pedidos em colunas organizadas:
-                        </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-                            <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
-                                <p className="text-[10px] font-black text-blue-800 uppercase">1. Pendentes</p>
-                                <p className="text-xs text-blue-600 font-bold">Aceite o pedido.</p>
-                            </div>
-                            <div className="p-3 bg-orange-50 rounded-xl border border-orange-100">
-                                <p className="text-[10px] font-black text-orange-800 uppercase">2. Em Preparo</p>
-                                <p className="text-xs text-orange-600 font-bold">Foco na produção.</p>
-                            </div>
-                            <div className="p-3 bg-green-50 rounded-xl border border-green-100">
-                                <p className="text-[10px] font-black text-green-800 uppercase">3. Pronto / Despacho</p>
-                                <p className="text-xs text-green-600 font-bold">Aguardando entrega.</p>
-                            </div>
-                            <div className="p-3 bg-purple-50 rounded-xl border border-purple-100">
-                                <p className="text-[10px] font-black text-purple-800 uppercase">4. Finalizado</p>
-                                <p className="text-xs text-purple-600 font-bold">Entregue com sucesso.</p>
-                            </div>
-                        </div>
-                    </section>
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900 text-sm">👀 Aba Monitor Garçom</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    A aba operacional <strong>Monitor</strong> mostra rapidamente quais pedidos de mesa estão prontos na cozinha para serem servidos ou se algum cliente da mesa acionou/pediu conta.
+                  </p>
                 </div>
-            )
-        },
-        {
-            id: 'cardapio',
-            title: 'Gestão de Cardápio e Preços',
-            icon: '🍕',
-            content: (
-                <div className="space-y-6">
-                    <section>
-                        <h4 className="font-black text-gray-800 mb-2">1. Categorias, Pizzas e Complementos</h4>
-                        <p className="text-sm text-gray-600">Organize seu menu por categorias (Bebidas, Lanches, Sobremesas). Em cada produto, configure:</p>
-                        <ul className="list-disc list-inside text-xs text-gray-500 space-y-1 mt-2">
-                            <li><strong>Fotos Atraentes:</strong> Imagens de qualidade aumentam em até 40% a taxa de conversão dos clientes.</li>
-                            <li><strong>Pausar Item (Esgotado):</strong> Desmarque "Disponível" para que o item suma do cardápio online imediatamente em caso de falta no estoque.</li>
-                            <li><strong>Pizzas e Tamanhos:</strong> Configure múltiplos tamanhos (Brotinho, Média, Grande, Família) com precificação dinâmica.</li>
-                            <li><strong>Marmitex e Açaís:</strong> Crie grupos de complementos com limites de escolhas gratuitas e valores adicionais para itens extras.</li>
-                        </ul>
-                    </section>
-                </div>
-            )
-        },
-        {
-            id: 'mensalistas',
-            title: 'Mensalistas e Fidelidade',
-            icon: '🤝',
-            content: (
-                <div className="space-y-6">
-                    <section>
-                        <h4 className="font-black text-gray-800 mb-2">Mensalistas ("Fiado" Profissional e Controlado)</h4>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            Cadastre empresas, funcionários ou clientes fiéis que pagam quinzenalmente ou no fim do mês. O sistema acumula as compras automaticamente e permite emitir um extrato completo com data, hora, itens e valores para conferência e quitação rápida.
-                        </p>
-                    </section>
-                    <section>
-                        <h4 className="font-black text-gray-800 mb-2">Clube de Fidelidade Automático</h4>
-                        <p className="text-sm text-gray-600 leading-relaxed">
-                            Habilite nas configurações. O cliente acumula pontos a cada pedido identificado pelo telefone. Ao atingir a meta estipulada, o próprio sistema concede a recompensa (desconto ou item grátis) no Checkout.
-                        </p>
-                    </section>
-                </div>
-            )
-        },
-        {
-            id: 'financeiro',
-            title: 'Financeiro e Caixa',
-            icon: '💰',
-            content: (
-                <div className="space-y-6">
-                    <section>
-                        <h4 className="font-black text-gray-800 mb-2">Fechamento de Caixa e Lucro Líquido</h4>
-                        <p className="text-sm text-gray-600 mb-4">
-                            O GuaraFood separa as vendas por canal (Delivery vs Salão/Mesas) e por modalidade de pagamento (Dinheiro, Pix, Cartão de Crédito, Cartão de Débito, Mensalista).
-                        </p>
-                        <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
-                            <h5 className="text-emerald-800 font-bold text-xs uppercase mb-2">💡 Gestão de Despesas</h5>
-                            <p className="text-xs text-emerald-700">
-                                Lance suas contas a pagar e despesas diárias (fornecedores, gás, embalagens, folha de pagamento) na aba <strong>Financeiro &rarr; Despesas</strong> para obter o <strong>Lucro Líquido Real</strong> do restaurante.
-                            </p>
-                        </div>
-                    </section>
-                </div>
-            )
-        }
-    ];
+              </div>
+            </section>
 
+            {/* 2. Mapa de Mesas */}
+            <section className="space-y-2.5">
+              <h4 className="font-black text-gray-900 text-base">
+                2. Mapa Visual de Mesas por Cores
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 bg-emerald-50 border-2 border-emerald-200 rounded-xl">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
+                    <span className="font-black text-xs text-emerald-900 uppercase">Verde — Livre</span>
+                  </div>
+                  <p className="text-xs text-emerald-800">
+                    Mesa desocupada. Clique uma vez para abrir e identificar cliente ou pessoas.
+                  </p>
+                </div>
+                <div className="p-3.5 bg-orange-50 border-2 border-orange-200 rounded-xl">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="w-3 h-3 rounded-full bg-orange-500"></span>
+                    <span className="font-black text-xs text-orange-900 uppercase">Laranja — Ocupada</span>
+                  </div>
+                  <p className="text-xs text-orange-800">
+                    Comanda em andamento. Exibe valor acumulado em tempo real e tempo de abertura.
+                  </p>
+                </div>
+                <div className="p-3.5 bg-blue-50 border-2 border-blue-200 rounded-xl">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="w-3 h-3 rounded-full bg-blue-500"></span>
+                    <span className="font-black text-xs text-blue-900 uppercase">Azul — Conta Pedida</span>
+                  </div>
+                  <p className="text-xs text-blue-800">
+                    Cliente pediu conferência/pré-conta. Aguardando recebimento no caixa para liberar.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 3. Mesas vs Comandas Individuais */}
+            <section className="space-y-2.5">
+              <h4 className="font-black text-gray-900 text-base">
+                3. Múltiplas Comandas na Mesma Mesa &amp; Comandas Numeradas
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">🔀 Múltiplas Comandas por Mesa</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Em grupos grandes na mesma mesa, você pode abrir várias subcomandas independentes (ex: <em>Mesa 04 - Lucas</em> e <em>Mesa 04 - Juliana</em>). Cada pessoa paga exatamente o que consumiu.
+                  </p>
+                </div>
+                <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5">
+                  <p className="font-black text-gray-900 text-sm">🎫 Aba Comandas (Comandas Individuais / Cartão)</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Ideal para bares, casas de açaí, padarias e self-services por cartão/pulseira numerada (Comanda 01, 02, 03...). O cliente consome circulando pelo salão e acerta no caixa pelo número ou nome na comanda.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 4. Envio Diferencial */}
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-amber-950 text-sm flex items-center gap-2">
+                <span>👨‍🍳</span>
+                <span>Envio Inteligente para Cozinha e Bar (Zero Duplicidade)</span>
+              </h4>
+              <p className="text-xs text-amber-900 leading-relaxed">
+                Quando o cliente pede uma segunda ou terceira rodada na mesma mesa e o garçom clica em <strong>"Enviar para Cozinha"</strong>, o GuaraFood imprime na cozinha <strong>somente os itens novos desta rodada</strong>, nunca repetindo o que já foi enviado anteriormente. Economiza papel e evita pratos feitos duas vezes!
+              </p>
+            </div>
+
+            {/* 5. Fechamento, Divisão e QR Code */}
+            <section className="space-y-2.5">
+              <h4 className="font-black text-gray-900 text-base">
+                4. Pré-Conta, Divisão de Pagamentos, Mensalistas &amp; QR Code na Mesa
+              </h4>
+              <div className="space-y-2 text-xs text-gray-700">
+                <div className="p-3 bg-white border border-gray-200 rounded-xl">
+                  <strong>📄 Pré-Conta com Chave Pix Impressa:</strong> Ao clicar em <em>"Imprimir Conta"</em> / <em>"Pedir Conta"</em>, o caixa imprime o resumo discriminado de todos os itens para conferência do cliente antes de pagar.
+                </div>
+                <div className="p-3 bg-white border border-gray-200 rounded-xl">
+                  <strong>💳 Pagamentos Parciais e Divididos:</strong> Aceite vários pagamentos na mesma conta (ex: R$ 50 Pix + R$ 40 Cartão + R$ 30 Dinheiro). O saldo restante atualiza em tempo real com cálculo automático de troco.
+                </div>
+                <div className="p-3 bg-white border border-gray-200 rounded-xl">
+                  <strong>🤝 Transferir para Mensalista:</strong> Com 1 clique no fechamento, lance o total da mesa/comanda direto na conta de um cliente mensalista cadastrado para acerto quinzenal ou mensal.
+                </div>
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-900">
+                  <strong>🔒 Trava de Segurança:</strong> O sistema bloqueia o encerramento definitivo caso ainda falte dinheiro para quitar o total da comanda.
+                </div>
+                <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-purple-950">
+                  <strong>📷 Autoatendimento por QR Code na Mesa:</strong> Imprima os QR Codes das mesas em acrílico ou adesivo. Ao escanear, o cardápio abre já vinculado ao número daquela mesa e cai direto na comanda e na cozinha.
+                </div>
+              </div>
+            </section>
+          </div>
+        ),
+      },
+      {
+        id: 'alertas-sistema',
+        number: '04',
+        title: 'Alertas Sonoros & Desempenho no Navegador (Alertas & Manutenção)',
+        shortTitle: 'Alertas & Manutenção',
+        icon: '🔔',
+        category: 'Impressão & Sistema',
+        badge: 'Importante',
+        summary:
+          'Configure a campainha sonora do computador de pedidos, autorize som no navegador e evite que o Chrome adormeça a aba em segundo plano.',
+        keywords:
+          'alertas manutencao loja campainha som notificacao chrome memory saver economia memoria segundo plano atraso pedido nao toca',
+        content: (
+          <div className="space-y-6">
+            <p className="text-sm text-gray-600 leading-relaxed">
+              A primeira aba das configurações da loja (<strong>Alertas &amp; Manutenção</strong>) garante que o computador principal do caixa ou da cozinha avise imediatamente sempre que um novo pedido chegar.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-2">
+                <h4 className="font-black text-orange-950 text-sm flex items-center gap-2">
+                  <span>🔊</span>
+                  <span>Alertas Sonoros (Configuração por Computador)</span>
+                </h4>
+                <p className="text-orange-900 leading-relaxed">
+                  Ligue ou desligue o som de campainha conforme o aparelho. <strong>Dica:</strong> Deixe ligado no computador do Caixa e da Cozinha; celulares de garçons podem ficar silenciosos se preferir.
+                </p>
+                <p className="text-[11px] text-orange-800 bg-white/80 p-2 rounded border border-orange-200">
+                  <strong>Importante:</strong> Navegadores modernos exigem pelo menos <strong>um clique na tela</strong> após abrir o painel pela manhã para liberar o áudio automático.
+                </p>
+              </div>
+
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
+                <h4 className="font-black text-blue-950 text-sm flex items-center gap-2">
+                  <span>⚡</span>
+                  <span>Manter Guia Sempre Ativa (Chrome Memory Saver)</span>
+                </h4>
+                <p className="text-blue-900 leading-relaxed">
+                  O Google Chrome possui um recurso chamado <em>Economia de Memória</em> que "hiberna" abas abertas se você estiver usando outro programa. Se a aba dormir, o som e a impressão automática podem atrasar alguns segundos.
+                </p>
+                <div className="text-[11px] text-blue-900 bg-white p-2.5 rounded border border-blue-200 space-y-1">
+                  <p className="font-black">Como evitar que a aba durma no Chrome:</p>
+                  <p>1. Abra as configurações do Chrome &rarr; <strong>Desempenho</strong>.</p>
+                  <p>2. Em <em>"Sempre manter estes sites ativos"</em>, clique em <strong>Adicionar</strong> e coloque o endereço do GuaraFood.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'cardapio',
+        number: '05',
+        title: 'Cardápio, Categorias, Adicionais, Combos & Cupons',
+        shortTitle: 'Cardápio & Complementos',
+        icon: '🍕',
+        category: 'Cardápio & Entregas',
+        summary:
+          'Monte categorias ordenáveis, horários por categoria, pizzas meio-a-meio, complementos com preço mínimo/máximo, pausa instantânea, combos e cupons.',
+        keywords:
+          'cardapio menu categorias produtos fotos pausar esgotado pizza tamanhos sabores meio a meio adicionais complementos marmitex acai combos cupons desconto',
+        content: (
+          <div className="space-y-6">
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
+              <strong>📌 Onde fica a taxa de entrega?</strong> Para evitar confusão, toda configuração de <strong>taxa de frete e pausa de entregas</strong> foi centralizada exclusivamente na aba <strong>Entregas &amp; Frete</strong> (e no atalho rápido <em>Frete</em> do topo operacional). A aba Cardápio cuida 100% dos seus produtos, categorias, combos e cupons.
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">📂 1. Categorias, Ordem &amp; Horário por Categoria</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Crie seções (Lanches, Pizzas, Bebidas, Porções) e defina a ordem em que aparecem para o cliente. Você também pode restringir horários específicos por categoria (ex: categoria <em>Prato Feito / Marmita</em> só aparece das 10h às 15h).
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">⏸️ 2. Pausar Produto Esgotado em 1 Clique</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Acabou a batata ou determinado sabor de refrigerante? Desative a disponibilidade no cardápio e o item desaparece imediatamente da vitrine do cliente sem perder fotos nem configurações.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">🍕 3. Pizzas (Tamanhos &amp; Meio a Meio)</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Cadastre tamanhos (Brotinho, Média, Grande, Família) e habilite sabores divididos (2 ou mais sabores), escolhendo bordas recheadas e adicionais com preço automático.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">🥗 4. Complementos (Marmitex, Açaí e Lanches)</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Crie grupos de complementos obrigatórios ou opcionais definindo quantidade mínima e máxima (ex: <em>Escolha até 3 acompanhamentos grátis</em> e cobre adicional apenas se passar do limite).
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">🎁 5. Combos Promocionais</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Monte combos fechados (ex: <em>2 X-Bacon + Refrigerante 2L</em>) com preço especial para aumentar o ticket médio do pedido.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">🎟️ 6. Cupons de Desconto</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Crie cupons em porcentagem (%) ou valor fixo (R$), com pedido mínimo opcional e validade, para divulgar no WhatsApp e Instagram (ex: <code>BEMVINDO10</code>).
+                </p>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'entregas-horarios',
+        number: '06',
+        title: 'Entregas & Frete, Cidade e Horários & Marmitas',
+        shortTitle: 'Entregas, Frete & Horários',
+        icon: '🛵',
+        category: 'Cardápio & Entregas',
+        summary:
+          'Ajuste taxa fixa de entrega, pause delivery mantendo retirada no balcão, defina sua cidade na vitrine GPS e configure 1º e 2º turnos por dia da semana.',
+        keywords:
+          'entrega frete taxa fixa gratis pausar entregas retirada balcao cidade gps horario funcionamento dois turnos marmitas almoco fechado aberto',
+        content: (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                  <span>🛵</span>
+                  <span>Aba Entregas &amp; Frete</span>
+                </h4>
+                <ul className="list-disc list-inside text-gray-600 space-y-1.5">
+                  <li>
+                    <strong>Taxa Fixa de Entrega:</strong> Defina o valor cobrado nas entregas (ou use os botões rápidos de <em>Grátis / R$ 3 / R$ 5 / R$ 7 / R$ 10</em>). Também há um botão rápido <strong>Frete</strong> direto no topo da tela de Pedidos para alterações imediatas em dias de chuva.
+                  </li>
+                  <li>
+                    <strong>Pausar Entregas (Só Retirada):</strong> Faltou motoboy em horário de pico? Desligue entregas temporariamente mantendo a loja aberta apenas para retirada no balcão.
+                  </li>
+                  <li>
+                    <strong>Cidade de Atendimento:</strong> Selecione a cidade correta para seu restaurante aparecer nas buscas e no filtro por localização da vitrine GuaraFood.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                  <span>⏰</span>
+                  <span>Aba Horários &amp; Marmitas</span>
+                </h4>
+                <ul className="list-disc list-inside text-gray-600 space-y-1.5">
+                  <li>
+                    <strong>Abertura Automática e Dois Turnos:</strong> Configure para cada dia da semana (Segunda a Domingo) o <strong>1º Turno</strong> (ex: Almoço 11:00–14:30) e o <strong>2º Turno</strong> (ex: Jantar 18:30–23:30). Fora do horário o cardápio muda para <em>Fechado</em> automaticamente.
+                  </li>
+                  <li>
+                    <strong>Botão Abrir / Fechar Agora:</strong> Precisa fechar mais cedo por emergência ou abrir fora de hora? Use o controle manual no topo da tela operacional.
+                  </li>
+                  <li>
+                    <strong>Horário de Marmitas:</strong> Defina o intervalo exclusivo para exibição das opções de almoço/marmitex para o cliente não pedir marmita durante a madrugada.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'impressoras',
+        number: '07',
+        title: 'Impressoras Térmicas & Impressão Automática (--kiosk-printing)',
+        shortTitle: 'Impressoras & Auto-Print',
+        icon: '🖨️',
+        category: 'Impressão & Sistema',
+        badge: 'Essencial',
+        summary:
+          'Passo a passo completo para imprimir sem abrir pop-up usando Chrome --kiosk-printing, bobinas 58mm/80mm, roteamento Balcão vs Cozinha e Bluetooth RawBT.',
+        keywords:
+          'impressora termica impressao automatica kiosk-printing kiosk chrome 58mm 80mm cozinha bar balcao caixa garcom celular rawbt bluetooth margem cabecalho',
+        content: (
+          <div className="space-y-6">
+            {/* Destaque Inicial */}
+            <div className="bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-5 sm:p-6 rounded-2xl text-white shadow-lg">
+              <div className="flex items-center gap-3 mb-2">
+                <span className="text-2xl">⚡</span>
+                <h3 className="text-lg sm:text-xl font-black tracking-tight">
+                  Impressão Silenciosa e Instantânea via Chrome Kiosk-Printing
+                </h3>
+              </div>
+              <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                O GuaraFood usa o recurso nativo <strong>Kiosk Printing do Google Chrome</strong>: você <strong>NÃO precisa instalar programas pesados (como QZ Tray)</strong>. Com o parâmetro{' '}
+                <code className="bg-orange-600/40 text-orange-200 px-1.5 py-0.5 rounded font-mono">
+                  --kiosk-printing
+                </code>{' '}
+                no atalho do Chrome, os pedidos saem direto na impressora padrão em milissegundos, sem janela de confirmação!
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 bg-orange-50 border border-orange-200 rounded-xl">
+                <p className="font-black text-xs text-orange-900 uppercase mb-1">🚀 100% Automático</p>
+                <p className="text-xs text-orange-800">Novos pedidos saem sozinhos na impressora assim que chegam.</p>
+              </div>
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <p className="font-black text-xs text-emerald-900 uppercase mb-1">🔇 Zero Pop-ups</p>
+                <p className="text-xs text-emerald-800">Sem caixas do Windows perguntando em qual impressora imprimir.</p>
+              </div>
+              <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="font-black text-xs text-blue-900 uppercase mb-1">📶 Centralizado</p>
+                <p className="text-xs text-blue-800">Garçons lançam no celular e o computador do caixa/cozinha imprime na hora.</p>
+              </div>
+            </div>
+
+            {/* Passo a Passo Windows + Chrome */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                Guia Passo a Passo no Computador do Caixa ou Cozinha
+              </h4>
+
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
+                <p className="font-black text-gray-900 text-sm">
+                  Passo 1 — Definir a Impressora Térmica como Padrão no Windows
+                </p>
+                <p className="text-gray-600 leading-relaxed">
+                  Conecte sua impressora (USB ou Rede). Abra{' '}
+                  <strong>Menu Iniciar &rarr; Configurações &rarr; Dispositivos &rarr; Impressoras e Scanners</strong>, clique na sua impressora térmica e selecione{' '}
+                  <strong>"Definir como Padrão"</strong> (desative a opção do Windows "Deixar o Windows gerenciar minha impressora padrão", se marcada).
+                </p>
+              </div>
+
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2.5 text-xs">
+                <p className="font-black text-gray-900 text-sm">
+                  Passo 2 — Adicionar --kiosk-printing no Atalho do Google Chrome
+                </p>
+                <p className="text-gray-600 leading-relaxed">
+                  Na Área de Trabalho: clique com o <strong>botão direito</strong> no ícone do Google Chrome &rarr; <strong>Propriedades</strong> &rarr; aba <strong>Atalho</strong> &rarr; campo <strong>Destino</strong>. Após as aspas finais (<code className="bg-gray-200 px-1 rounded">...chrome.exe"</code>), dê <strong>um espaço</strong> e cole:
+                </p>
+
+                <div className="bg-gray-900 text-orange-400 p-3 rounded-xl font-mono text-xs flex items-center justify-between gap-2">
+                  <span>--kiosk-printing</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCommand('--kiosk-printing', 'flag')}
+                    className="bg-orange-600 hover:bg-orange-500 text-white px-3 py-1 rounded text-[11px] font-sans font-bold transition-colors shrink-0 cursor-pointer"
+                  >
+                    {copiedCommand === 'flag' ? 'Copiado!' : 'Copiar'}
+                  </button>
+                </div>
+
+                <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-950">
+                  <p className="font-bold mb-1">📌 Como deve ficar o campo Destino:</p>
+                  <code className="block bg-white p-2 rounded border border-blue-200 font-mono text-[11px] text-gray-800 break-all">
+                    "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing
+                  </code>
+                </div>
+
+                <p className="text-gray-600">
+                  Clique em <strong>Aplicar &rarr; OK</strong>. <strong>MUITO IMPORTANTE:</strong> Feche todas as janelas do Chrome (inclusive o ícone perto do relógio) e abra novamente por esse atalho.
+                </p>
+              </div>
+
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
+                <p className="font-black text-gray-900 text-sm">
+                  Passo 3 — Ajustar Margens e Remover Cabeçalho/Rodapé (só 1 vez)
+                </p>
+                <p className="text-gray-600 leading-relaxed">
+                  Antes de ativar o atalho ou no primeiro teste sem o parâmetro: na tela de impressão do Chrome, abra <strong>Mais Definições</strong>, coloque <strong>Margens: Nenhuma</strong> (ou Mínima) e <strong>desmarque "Cabeçalhos e rodapés"</strong> para não imprimir URL e data nas pontas da bobina.
+                </p>
+              </div>
+
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
+                <p className="font-black text-gray-900 text-sm">
+                  Passo 4 — Configurar na Aba "Impressora" do GuaraFood
+                </p>
+                <p className="text-gray-600 leading-relaxed">
+                  Abra <strong>Configurações &rarr; Impressora</strong>: cadastre sua impressora escolhendo a largura da bobina (<strong>80mm</strong> para padrão de balcão ou <strong>58mm</strong> para mini-térmica), marque a função deste computador (<strong>Estação de Impressão Automática</strong>) e clique em <strong>Imprimir Cupom de Teste</strong>.
+                </p>
+              </div>
+            </section>
+
+            {/* Múltiplas Impressoras e Celulares */}
+            <section className="p-4 sm:p-5 bg-orange-50/70 border border-orange-200 rounded-2xl space-y-3">
+              <h4 className="font-black text-gray-900 text-sm sm:text-base">
+                🔀 Roteamento por Setor: Cozinha/Bar vs Balcão/Caixa &amp; Celulares de Garçons
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-3.5 bg-white rounded-xl border border-orange-200 space-y-1">
+                  <p className="font-black text-gray-900">🍳 Computador da Cozinha / Bar</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Em <strong>Impressora</strong>, cadastre o perfil <strong>Cozinha / Bar</strong> e vincule somente as categorias desejadas (ex: <em>Pratos e Lanches</em> vão para a Cozinha; <em>Drinks</em> vão para o Bar).
+                  </p>
+                </div>
+                <div className="p-3.5 bg-white rounded-xl border border-orange-200 space-y-1">
+                  <p className="font-black text-gray-900">🛎️ Computador do Balcão / Caixa</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    Recebe pedidos completos de Delivery/Retirada, fechamentos e pré-contas das mesas solicitadas pelos garçons.
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-gray-700 leading-relaxed bg-white p-3 rounded-xl border border-blue-200">
+                <strong>📱 Celulares dos Garçons:</strong> Garçons NÃO ligam o modo estação de impressão no celular. Quando clicam em <em>Enviar Cozinha</em> ou <em>Pedir Conta</em>, o computador do Caixa/Cozinha imprime automaticamente! (Opcional: se usar mini-impressora Bluetooth presa ao cinto em Android, use o app <em>RawBT Print Service</em>.)
+              </p>
+            </section>
+
+            {/* Modo Totem Tela Cheia */}
+            <div className="p-4 bg-gray-900 text-white rounded-2xl space-y-2">
+              <p className="font-bold text-sm text-orange-400">
+                💡 Modo Quiosque em Tela Cheia (Caixa Dedicado)
+              </p>
+              <p className="text-xs text-gray-300 leading-relaxed">
+                Para abrir em tela cheia sem barra de endereço, adicione também{' '}
+                <code className="font-mono text-orange-300">--kiosk</code> (para sair depois use <strong>Alt + F4</strong>):
+              </p>
+              <div className="bg-black/50 p-2.5 rounded-lg font-mono text-xs text-orange-300 flex items-center justify-between gap-2">
+                <span className="break-all">--kiosk --kiosk-printing</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCommand('--kiosk --kiosk-printing', 'kiosk')}
+                  className="bg-orange-600 hover:bg-orange-500 text-white px-2.5 py-1 rounded text-[11px] font-sans font-bold shrink-0 cursor-pointer"
+                >
+                  {copiedCommand === 'kiosk' ? 'Copiado!' : 'Copiar'}
+                </button>
+              </div>
+            </div>
+
+            {/* FAQ Impressão */}
+            <div className="space-y-2 text-xs">
+              <p className="font-black text-gray-900 text-sm">❓ Dúvidas Rápidas de Impressão</p>
+              <div className="p-3 bg-gray-50 border rounded-xl">
+                <p className="font-bold text-gray-900">A janela de pré-visualização ainda aparece?</p>
+                <p className="text-gray-600 mt-0.5">Feche TODAS as abas do Chrome (veja a bandeja do sistema ao lado do relógio) e abra apenas pelo atalho modificado.</p>
+              </div>
+              <div className="p-3 bg-gray-50 border rounded-xl">
+                <p className="font-bold text-gray-900">O cupom está cortando texto nas laterais?</p>
+                <p className="text-gray-600 mt-0.5">Na aba <strong>Impressora</strong>, edite sua impressora e ajuste entre <strong>58mm</strong> e <strong>80mm</strong> conforme sua bobina térmica.</p>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'equipe',
+        number: '08',
+        title: 'Equipe & Acessos (Cargos, Senhas e Permissão Financeira)',
+        shortTitle: 'Equipe & Acessos',
+        icon: '👥',
+        category: 'Impressão & Sistema',
+        summary:
+          'Crie logins individuais para gerentes, atendentes, garçons, cozinha e contador, com trava de acesso ao financeiro e desativação rápida.',
+        keywords:
+          'equipe acessos funcionarios cadastrar usuario gerente atendente garcom cozinha contador permissao financeira senha 6 digitos email desativar',
+        content: (
+          <div className="space-y-6">
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Na aba <strong>Equipe &amp; Acessos</strong>, você controla exatamente quem pode acessar o painel do seu restaurante. Nunca compartilhe sua senha de proprietário: crie uma conta individual para cada colaborador.
+            </p>
+
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                O que cada perfil de equipe pode fazer:
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900">👔 Gerente (Manager)</p>
+                  <p className="text-gray-600">Acessa pedidos, mesas, cardápio e configurações operacionais. Só vê faturamento se a chave financeira estiver liberada.</p>
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900">🛎️ Atendente / Caixa</p>
+                  <p className="text-gray-600">Opera Pedidos, Mesas, Comandas, Monitor Garçom e impressões no dia a dia sem mexer em relatórios ou cardápio avançado.</p>
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900">🍽️ Garçom (Waiter)</p>
+                  <p className="text-gray-600">Interface mobile enxuta focada em abrir Mesas, Comandas e acompanhar o Monitor de pratos prontos.</p>
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900">👨‍🍳 Cozinha (Kitchen)</p>
+                  <p className="text-gray-600">Visualiza os pedidos em andamento na tela KDS e o guia de apoio, sem acesso a caixa, clientes ou financeiro.</p>
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-1">
+                  <p className="font-black text-gray-900">🧾 Contador (Accountant)</p>
+                  <p className="text-gray-600">Acesso exclusivo à tela de <strong>Notas Fiscais (NFC-e / SEFAZ)</strong> para baixar XMLs, enviar lotes e gerar relatórios contábeis.</p>
+                </div>
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
+                  <p className="font-black text-emerald-950">🔒 Chave Permissão Financeira</p>
+                  <p className="text-emerald-800">Controle individual por funcionário se ele pode ou não visualizar faturamento bruto, despesas e lucro na aba Financeiro.</p>
+                </div>
+              </div>
+            </section>
+
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-700 space-y-1">
+              <p className="font-black text-gray-900">Como cadastrar ou desligar um colaborador:</p>
+              <p>1. Informe Nome, E-mail de login, Senha de 6 dígitos e Cargo.</p>
+              <p>2. Caso alguém saia da equipe, basta desativar ou remover o colaborador na lista — o acesso dele é bloqueado na hora.</p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'vendas-avancadas',
+        number: '09',
+        title: 'Promoções em Destaque, Kilo, Fidelidade, Encomendas & Vitrine',
+        shortTitle: 'Promoções, Kilo, Fidelidade & Vitrine',
+        icon: '✨',
+        category: 'Vendas & Clientes',
+        summary:
+          'Explore os recursos que aumentam vendas: oferta do dia com frete grátis, balança por kg, clube de pontos, encomendas programadas e capa/avisos da loja.',
+        keywords:
+          'promocoes destaque dia semana frete gratis comida por kilo kg gramas balanca clube fidelidade pontos premio recompensa encomenda programada capa aviso banner vitrine',
+        content: (
+          <div className="space-y-4 text-xs">
+            <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                <span>🔥</span>
+                <span>Promoções em Destaque (Ofertas por Dia da Semana)</span>
+              </h4>
+              <p className="text-gray-600 leading-relaxed">
+                Crie campanhas relâmpago ou semanais (ex: <em>Quarta da Pizza em Dobro</em> ou <em>Sexta do Combo com Frete Grátis</em>). Você define o título, preço promocional, em quais dias da semana a oferta aparece ativa e se oferece frete grátis.
+              </p>
+            </div>
+
+            <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                <span>⚖️</span>
+                <span>Comida por Kilo (Venda por Peso na Balança)</span>
+              </h4>
+              <p className="text-gray-600 leading-relaxed">
+                Ative a opção <strong>Serviço de Comida por Kilo</strong> e cadastre o valor do quilo. No lançamento do balcão ou mesa, basta digitar o peso em gramas da balança (ex: <code>480g</code>) e o sistema calcula o valor exato em centavos sem conta de cabeça.
+              </p>
+            </div>
+
+            <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                <span>🏆</span>
+                <span>Clube de Fidelidade Automático</span>
+              </h4>
+              <p className="text-gray-600 leading-relaxed">
+                Fidelize clientes sem cartões de papel! Ative o clube, defina a regra de pontuação por pedido/valor gasto e a recompensa (desconto em R$ ou brinde). Quando o cliente informa o telefone no checkout, o sistema acumula e libera o prêmio automaticamente.
+              </p>
+            </div>
+
+            <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                <span>📅</span>
+                <span>Encomendas Programadas (Pedidos Antecipados)</span>
+              </h4>
+              <p className="text-gray-600 leading-relaxed">
+                Ideal para assados de domingo, bolos, kits festa ou encomendas para o fim de semana. O cliente escolhe data e horário de entrega/retirada antecipados, e na comanda impressa sai o destaque{' '}
+                <code className="bg-amber-100 text-amber-900 px-1 rounded">*** ENCOMENDA ***</code> para a cozinha não confundir com entrega imediata.
+              </p>
+            </div>
+
+            <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+              <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                <span>🖼️</span>
+                <span>Capa &amp; Aviso da Vitrine</span>
+              </h4>
+              <p className="text-gray-600 leading-relaxed">
+                Personalize a foto de capa do seu cardápio online e publique um <strong>Aviso Especial</strong> no topo da loja para comunicar novidades, mudança de horário em feriados ou tempo estimado de entrega.
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'clientes-mensalistas',
+        number: '10',
+        title: 'Clientes & Mensalistas (Contas Periódicas / Convênios)',
+        shortTitle: 'Clientes & Mensalistas',
+        icon: '🤝',
+        category: 'Vendas & Clientes',
+        summary:
+          'Consulte sua base automática de compradores e controle vendas fiado/convênio com extrato discriminado e vencimento para empresas e clientes fixos.',
+        keywords:
+          'clientes historico telefone endereco mensalistas fiado convenio empresa extrato vencimento quitar conta pagar',
+        content: (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                  <span>📇</span>
+                  <span>Aba Clientes (Agenda Automática)</span>
+                </h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Todo cliente que faz pedido pelo delivery, balcão ou QR Code fica salvo automaticamente com nome, WhatsApp, endereços de entrega, total de pedidos e valor acumulado gasto. Use a busca para encontrar clientes VIP ou conferir endereço antes de despachar.
+                </p>
+              </div>
+
+              <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-2">
+                <h4 className="font-black text-purple-950 text-sm flex items-center gap-2">
+                  <span>🤝</span>
+                  <span>Aba Mensalistas ("Fiado" Profissional)</span>
+                </h4>
+                <p className="text-purple-900 leading-relaxed">
+                  Ative o módulo de Mensalistas para cadastrar empresas vizinhas, funcionários ou clientes fixos que almoçam/consomem na semana e acertam em data combinada (quinzenal ou mensal).
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-700 space-y-1.5">
+              <p className="font-black text-gray-900 text-sm">Como usar Mensalistas no dia a dia:</p>
+              <p>1. Cadastre o mensalista em <strong>Configurações &rarr; Mensalistas</strong> (nome, telefone, limite opcional e dia de vencimento).</p>
+              <p>2. No fechamento de uma Mesa, Comanda ou Pedido Manual, escolha a forma <strong>Mensalista</strong> e vincule ao cadastro dele.</p>
+              <p>3. No dia do acerto, abra o cadastro do mensalista, gere o extrato completo de itens/datas consumidos e registre o pagamento (quitação parcial ou total).</p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'financeiro',
+        number: '11',
+        title: 'Financeiro, Motoboys, Despesas & Fechamento de Caixa',
+        shortTitle: 'Financeiro & Caixa',
+        icon: '💰',
+        category: 'Financeiro & Fiscal',
+        summary:
+          'Acompanhe faturamento bruto vs líquido, vendas por canal e forma de pagamento, acerto de entregadores, despesas operacionais e impressão de fechamento.',
+        keywords:
+          'financeiro caixa faturamento lucro liquido despesas entregadores motoboys taxas pagamento pix cartao dinheiro fechamento turno imprimir',
+        content: (
+          <div className="space-y-6">
+            <p className="text-sm text-gray-600 leading-relaxed">
+              A aba <strong>Financeiro</strong> consolida todas as vendas concluídas (Delivery, Retirada, Mesas e Comandas) — ignorando pedidos cancelados — e calcula seu resultado financeiro real.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">📊 Divisão por Canal e Forma de Pagamento</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Filtre por Hoje, Semana, Mês ou datas personalizadas e confira exatamente quanto entrou em <strong>Pix</strong>, <strong>Cartão de Crédito</strong>, <strong>Débito</strong>, <strong>Dinheiro</strong> e <strong>Mensalista</strong>, separando Delivery de Salão.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">🛵 Acerto de Entregadores (Motoboys)</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Ao atribuir o entregador ao despachar um pedido, o sistema soma quantas corridas ele fez no turno e o valor exato de taxas de entrega a repassar no fim da noite.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-gray-900 text-sm">📉 Lançamento de Despesas &amp; Lucro Líquido</h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Registre saídas diárias (fornecedores, gás, gelo, embalagens, diárias) em <strong>Despesas</strong>. O painel calcula automaticamente: <em>Faturamento Bruto &minus; Despesas = Lucro Líquido Real</em>.
+                </p>
+              </div>
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1.5">
+                <h4 className="font-black text-emerald-950 text-sm">🧾 Fechamento de Caixa Impresso</h4>
+                <p className="text-emerald-900 leading-relaxed">
+                  No final do expediente, gere e imprima o resumo de fechamento de turno direto na impressora térmica 58mm/80mm para conferência da gaveta de dinheiro.
+                </p>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'fiscal',
+        number: '12',
+        title: 'Nota Fiscal (NFC-e / SEFAZ), Contador & Ativação Focus NFe',
+        shortTitle: 'Nota Fiscal (NFC-e / SEFAZ)',
+        icon: '🧾',
+        category: 'Financeiro & Fiscal',
+        badge: 'SEFAZ',
+        summary:
+          'Emita NFC-e individual ou em lote, corrija CPF/CNPJ antes do envio, baixe XMLs/PDFs, dê acesso ao contador e siga o guia completo de ativação Focus NFe.',
+        keywords:
+          'nota fiscal nfce sefaz focus nfe enviar lote xml danfe pdf csv contador cpf cnpj certificado a1 csc token imposto simples nacional',
+        content: (
+          <div className="space-y-6">
+            {/* Como operar a aba Nota fiscal */}
+            <div className="bg-blue-50 border border-blue-200 p-5 rounded-2xl space-y-2">
+              <h4 className="font-black text-blue-950 text-base">
+                🧾 Como usar a aba "Nota fiscal" no dia a dia
+              </h4>
+              <p className="text-xs text-blue-900 leading-relaxed">
+                O GuaraFood centraliza todas as vendas na aba <strong>Nota fiscal</strong> (disponível também no menu rápido do usuário <strong>Contador</strong>) para emitir NFC-e (Modelo 65) na SEFAZ sem precisar redigitar pedido por pedido.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <p className="font-black text-gray-900 text-sm">⚡ 1. Envio Individual ou em Lote (Sem Imprimir Papel)</p>
+                <p className="text-gray-600 leading-relaxed">
+                  Filtre por mês ou situação (<em>Pendentes</em>, <em>Emitidas</em>, <em>Com Erro</em>). Clique em <strong>⚡ Enviar SEFAZ</strong> em um pedido ou selecione vários / use o envio em lote para regularizar o mês com 1 clique.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <p className="font-black text-gray-900 text-sm">🪪 2. Editar CPF/CNPJ Antes de Transmitir</p>
+                <p className="text-gray-600 leading-relaxed">
+                  Se o cliente informou o CPF na nota pelo WhatsApp após finalizar o pedido, você pode preencher ou corrigir o CPF/CNPJ diretamente na linha do pedido antes de enviar à SEFAZ.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <p className="font-black text-gray-900 text-sm">🔍 3. Ver DANFE, Baixar XML, CSV e PDF Contábil</p>
+                <p className="text-gray-600 leading-relaxed">
+                  Notas autorizadas exibem o botão <strong>🔍 Ver NF / XML</strong> para visualizar/imprimir o DANFE ou baixar o XML individual. No topo do painel, exporte relatórios mensais em CSV/PDF e calcule automaticamente o imposto estimado conforme a alíquota configurada.
+                </p>
+              </div>
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                <p className="font-black text-gray-900 text-sm">👨‍💼 4. Login Exclusivo para o Contador</p>
+                <p className="text-gray-600 leading-relaxed">
+                  Em <em>Equipe &amp; Acessos</em>, crie um usuário com cargo <strong>Contador</strong>. Todo mês ele entra diretamente na aba fiscal para baixar os arquivos contábeis sem precisar incomodar sua equipe no horário de pico.
+                </p>
+              </div>
+            </div>
+
+            {/* Guia Completo de Ativação Fiscal Focus NFe / Certificado A1 / CSC */}
+            <div className="pt-2 border-t border-gray-200">
+              <div className="mb-4">
+                <h4 className="font-black text-gray-900 text-base">
+                  Guia Técnico Completo: Ativação Fiscal (Certificado A1, CSC, Token e Focus NFe)
+                </h4>
+                <p className="text-xs text-gray-500">
+                  Use este roteiro caso ainda esteja habilitando a emissão de NFC-e no seu restaurante pela primeira vez.
+                </p>
+              </div>
+              <FiscalSetupGuide />
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'pagamentos',
+        number: '13',
+        title: 'Pagamentos Online (Mercado Pago / Asaas) & Chave Pix',
+        shortTitle: 'Pagamentos & Pix',
+        icon: '💳',
+        category: 'Financeiro & Fiscal',
+        summary:
+          'Entenda a diferença entre Pix Automático com baixa instantânea via gateway (Mercado Pago / Asaas) e Chave Pix Manual no balcão/mesas.',
+        keywords:
+          'pagamentos pix automatico mercado pago asaas gateway cartao online webhook chave pix manual comprovante',
+        content: (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2">
+                <h4 className="font-black text-emerald-950 text-sm flex items-center gap-2">
+                  <span>⚡</span>
+                  <span>Pix Automático + Cartão Online (Mercado Pago / Asaas)</span>
+                </h4>
+                <p className="text-emerald-900 leading-relaxed">
+                  Quando você conecta seu token do <strong>Mercado Pago</strong> ou <strong>Asaas</strong> em <em>Configurações &rarr; Pagamentos &amp; Pix</em>, o sistema gera um QR Code exclusivo para cada pedido no checkout.
+                </p>
+                <p className="text-emerald-800 leading-relaxed">
+                  Assim que o cliente paga no aplicativo do banco, o sistema recebe a confirmação automática (webhook) em segundos, muda o pedido para <strong>PAGO</strong> e libera para sua cozinha sem precisar conferir comprovante no WhatsApp!
+                </p>
+              </div>
+
+              <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                <h4 className="font-black text-gray-900 text-sm flex items-center gap-2">
+                  <span>🔑</span>
+                  <span>Chave Pix Manual (Balcão e Pré-Conta de Mesa)</span>
+                </h4>
+                <p className="text-gray-600 leading-relaxed">
+                  Cadastre também sua Chave Pix (CNPJ, Celular, E-mail ou Aleatória) e nome do favorecido para exibir em transferências diretas na pré-conta impressa da mesa ou para conferência visual rápida no caixa.
+                </p>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+    ],
+    [copiedCommand]
+  );
+
+  const filteredSections = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sections.filter((sec) => {
+      const matchesCategory = selectedCategory === 'Todos' || sec.category === selectedCategory;
+      if (!matchesCategory) return false;
+      if (!q) return true;
+      return (
+        sec.title.toLowerCase().includes(q) ||
+        sec.shortTitle.toLowerCase().includes(q) ||
+        sec.summary.toLowerCase().includes(q) ||
+        sec.keywords.toLowerCase().includes(q) ||
+        sec.category.toLowerCase().includes(q)
+      );
+    });
+  }, [sections, selectedCategory, searchQuery]);
+
+  const activeSection = useMemo(() => {
     return (
-        <div className="flex flex-col h-full bg-gray-50">
-            {/* Header */}
-            <div className="bg-white px-6 py-4 flex items-center justify-between border-b border-gray-100 sticky top-0 z-20 shadow-sm">
-                <div className="flex items-center gap-4">
-                    <button 
-                        onClick={onBack}
-                        className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                        title="Voltar ao Painel"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6 text-gray-700">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-                        </svg>
-                    </button>
-                    <div>
-                        <h1 className="text-xl md:text-2xl font-black text-gray-800 tracking-tight">Manual & Central de Ajuda</h1>
-                        <p className="text-xs text-gray-400 font-medium">Instruções completas de operação e configurações do GuaraFood</p>
-                    </div>
-                </div>
-                <div className="hidden sm:flex items-center gap-2">
-                    <span className="px-3 py-1 bg-orange-100 text-orange-800 font-bold text-xs rounded-full">
-                        GuaraFood v{APP_VERSION}
-                    </span>
-                </div>
-            </div>
-
-            <div className="flex-grow flex flex-col md:flex-row overflow-hidden">
-                {/* Sidebar Navigation */}
-                <div className="w-full md:w-80 bg-white border-r border-gray-100 overflow-y-auto p-4 space-y-1.5 flex-shrink-0">
-                    <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest px-3 mb-2">Tópicos do Sistema</p>
-                    {sections.map(section => (
-                        <button
-                            key={section.id}
-                            onClick={() => setActiveSection(section.id)}
-                            className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-bold transition-all text-left ${
-                                activeSection === section.id 
-                                ? 'bg-orange-600 text-white shadow-md shadow-orange-200 translate-x-1' 
-                                : 'text-gray-600 hover:bg-orange-50 hover:text-orange-600'
-                            }`}
-                        >
-                            <div className="flex items-center gap-3 min-w-0">
-                                <span className="text-xl flex-shrink-0">{section.icon}</span>
-                                <span className="truncate">{section.title}</span>
-                            </div>
-                            {section.badge && (
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase flex-shrink-0 ${
-                                    activeSection === section.id 
-                                    ? 'bg-white/20 text-white' 
-                                    : 'bg-orange-100 text-orange-800'
-                                }`}>
-                                    {section.badge}
-                                </span>
-                            )}
-                        </button>
-                    ))}
-                </div>
-
-                {/* Content Area */}
-                <div className="flex-grow overflow-y-auto p-6 md:p-10 bg-white">
-                    <div className="max-w-4xl mx-auto">
-                        <div className="flex items-center gap-4 mb-8 pb-6 border-b border-gray-100">
-                            <div className="w-16 h-16 bg-orange-100 rounded-3xl flex items-center justify-center text-3xl shadow-inner">
-                                {sections.find(s => s.id === activeSection)?.icon}
-                            </div>
-                            <div>
-                                <h2 className="text-2xl md:text-3xl font-black text-gray-800 tracking-tight">
-                                    {sections.find(s => s.id === activeSection)?.title}
-                                </h2>
-                                <p className="text-gray-400 font-bold text-xs uppercase tracking-widest mt-1">Guia Prático & Operacional</p>
-                            </div>
-                        </div>
-
-                        <div className="prose prose-orange max-w-none">
-                            {sections.find(s => s.id === activeSection)?.content}
-                        </div>
-
-                        {/* Footer Help */}
-                        <div className="mt-16 pt-8 border-t border-gray-100 flex flex-col md:flex-row items-center justify-between gap-6 bg-gray-50 p-6 rounded-2xl">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-emerald-100 rounded-2xl flex items-center justify-center text-emerald-600 flex-shrink-0">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
-                                    </svg>
-                                </div>
-                                <div>
-                                    <h4 className="font-black text-gray-800 text-sm">Precisa de assistência técnica ou treinamento?</h4>
-                                    <p className="text-xs text-gray-500">Nosso time de suporte está disponível para ajudar no seu estabelecimento.</p>
-                                </div>
-                            </div>
-                            <a 
-                                href="https://wa.me/5535999999999" 
-                                target="_blank" 
-                                rel="noopener noreferrer"
-                                className="w-full md:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-xl shadow-md hover:scale-105 transition-all text-center"
-                            >
-                                Falar no WhatsApp
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+      filteredSections.find((s) => s.id === activeSectionId) ||
+      filteredSections[0] ||
+      sections[0]
     );
+  }, [filteredSections, activeSectionId, sections]);
+
+  const activeIndex = filteredSections.findIndex((s) => s.id === activeSection?.id);
+  const prevSection = activeIndex > 0 ? filteredSections[activeIndex - 1] : null;
+  const nextSection =
+    activeIndex >= 0 && activeIndex < filteredSections.length - 1
+      ? filteredSections[activeIndex + 1]
+      : null;
+
+  const handleSelectSection = (id: string) => {
+    setActiveSectionId(id);
+    setViewAllMode(false);
+  };
+
+  return (
+    <div className={embedded ? 'space-y-5' : 'min-h-screen bg-slate-50 flex flex-col'}>
+      {/* Cabeçalho próprio apenas quando aberto fora do SettingsWorkspaceLayout */}
+      {!embedded && (
+        <div className="bg-white px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-200 sticky top-0 z-20 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
+                title="Voltar"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={2}
+                  stroke="currentColor"
+                  className="w-4 h-4"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                  />
+                </svg>
+                <span>Voltar</span>
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
+                Central de Ajuda &amp; Guia Completo
+              </h1>
+              <p className="text-xs text-slate-500 truncate">
+                Manual detalhado de cada função e configuração do GuaraFood
+              </p>
+            </div>
+          </div>
+          <span className="hidden sm:inline-flex px-3 py-1 bg-orange-100 text-orange-800 font-bold text-xs rounded-full shrink-0">
+            v{APP_VERSION}
+          </span>
+        </div>
+      )}
+
+      <div className={embedded ? 'space-y-5' : 'max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5'}>
+        {/* Barra Superior de Busca, Categorias e Modo de Visualização */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-black uppercase">
+                  Manual Completo
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                  {sections.length} capítulos detalhados • v{APP_VERSION}
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-black text-slate-900 mt-1.5">
+                Central de Ajuda &amp; Guia Definitivo GuaraFood
+              </h2>
+              <p className="text-xs text-slate-500">
+                Busque qualquer dúvida ou escolha um capítulo abaixo para dominar 100% da operação e das configurações.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+              <div className="relative flex-1 lg:w-72">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar assunto (ex: pix, impressora, mesa, nfce...)"
+                  className="w-full pl-9 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-orange-500 focus:bg-white outline-none"
+                />
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
+                  🔍
+                </span>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                    title="Limpar busca"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewAllMode((v) => !v)}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewAllMode
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {viewAllMode ? '📑 Ver Por Capítulo' : '📖 Ler Tudo na Tela'}
+              </button>
+            </div>
+          </div>
+
+          {/* Filtros de Categoria (Quebra automática em linhas, sem rolagem horizontal) */}
+          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+            {CATEGORIES.map((category) => {
+              const active = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setSelectedCategory(category)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-orange-600 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Índice de Capítulos em Grade Responsiva (Sem barra de arrastar lateral) */}
+          {!viewAllMode && (
+            <div className="pt-2 border-t border-slate-100">
+              {filteredSections.length === 0 ? (
+                <div className="p-4 text-center bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <p className="text-xs font-bold text-slate-700">
+                    Nenhum capítulo encontrado para "{searchQuery}".
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('Todos');
+                    }}
+                    className="px-3 py-1.5 bg-orange-600 text-white text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    Mostrar Todos os Capítulos
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {filteredSections.map((sec) => {
+                    const isActive = activeSection?.id === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleSelectSection(sec.id)}
+                        className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+                            : 'bg-slate-50/80 text-slate-700 border-slate-200 hover:bg-orange-50 hover:border-orange-200 hover:text-orange-900'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-base shrink-0">{sec.icon}</span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate">
+                              {sec.number}. {sec.shortTitle}
+                            </p>
+                            <p
+                              className={`text-[10px] truncate ${
+                                isActive ? 'text-orange-100' : 'text-slate-500'
+                              }`}
+                            >
+                              {sec.category}
+                            </p>
+                          </div>
+                        </div>
+                        {sec.badge && (
+                          <span
+                            className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase shrink-0 ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-orange-100 text-orange-800'
+                            }`}
+                          >
+                            {sec.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Conteúdo: Capítulo Ativo OU Todos em Sequência */}
+        {filteredSections.length > 0 && (
+          <div className="space-y-6">
+            {(viewAllMode ? filteredSections : [activeSection]).map((sec) => (
+              <article
+                key={sec.id}
+                className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-xs space-y-6"
+              >
+                <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                  <div className="flex items-start sm:items-center gap-3.5">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-orange-100 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl shrink-0">
+                      {sec.icon}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                        <span className="text-[11px] font-black text-orange-600 uppercase tracking-wider">
+                          Capítulo {sec.number} • {sec.category}
+                        </span>
+                        {sec.badge && (
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">
+                            {sec.badge}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                        {sec.title}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{sec.summary}</p>
+                    </div>
+                  </div>
+                </header>
+
+                <div>{sec.content}</div>
+
+                {/* Navegação Anterior / Próximo no modo por capítulo */}
+                {!viewAllMode && filteredSections.length > 1 && (
+                  <footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                    {prevSection ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSection(prevSection.id)}
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 text-left transition-colors cursor-pointer"
+                      >
+                        &larr; Anterior: {prevSection.number}. {prevSection.shortTitle}
+                      </button>
+                    ) : (
+                      <div />
+                    )}
+
+                    {nextSection && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSection(nextSection.id)}
+                        className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-xs font-bold text-white text-right transition-colors shadow-xs cursor-pointer"
+                      >
+                        Próximo: {nextSection.number}. {nextSection.shortTitle} &rarr;
+                      </button>
+                    )}
+                  </footer>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+
+        {/* Rodapé de Suporte Direto */}
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4 bg-white border border-slate-200 p-5 rounded-2xl shadow-xs">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-emerald-100 rounded-xl flex items-center justify-center text-emerald-600 shrink-0">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                className="w-6 h-6"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z"
+                />
+              </svg>
+            </div>
+            <div>
+              <h4 className="font-black text-slate-900 text-sm">
+                Ainda ficou com alguma dúvida ou precisa configurar sua impressora?
+              </h4>
+              <p className="text-xs text-slate-500">
+                Nossa equipe de suporte técnico ajuda você passo a passo pelo WhatsApp.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://wa.me/5535991048020"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full md:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-xs transition-colors text-center whitespace-nowrap"
+          >
+            Falar no WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default HelpCenter;

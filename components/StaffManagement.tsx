@@ -16,7 +16,6 @@ const StaffManagement: React.FC = () => {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [pin, setPin] = useState('');
     const [role, setRole] = useState<'waiter' | 'manager' | 'operator' | 'kitchen' | 'accountant'>('operator');
     const [canAccessFinancial, setCanAccessFinancial] = useState(false);
 
@@ -58,7 +57,6 @@ const StaffManagement: React.FC = () => {
             setName(member.name);
             setEmail(member.email);
             setPassword(member.password || '');
-            setPin(member.pin || '');
             setRole(member.role || 'operator');
             setCanAccessFinancial(Boolean(member.canAccessFinancial));
         } else {
@@ -66,7 +64,6 @@ const StaffManagement: React.FC = () => {
             setName('');
             setEmail('');
             setPassword('');
-            setPin('');
             setRole('operator');
             // Por padrão, novos atendentes e operadores NÃO têm acesso ao financeiro
             setCanAccessFinancial(false);
@@ -85,11 +82,6 @@ const StaffManagement: React.FC = () => {
             return;
         }
 
-        if (pin && pin.length !== 4) {
-            addToast({ message: 'O PIN deve ter 4 dígitos.', type: 'error' });
-            return;
-        }
-
         if (!currentUser?.restaurantId) return;
 
         let updatedStaff = [...staff];
@@ -102,7 +94,6 @@ const StaffManagement: React.FC = () => {
                     name, 
                     email: email.toLowerCase().trim(), 
                     password, 
-                    pin, 
                     role, 
                     canAccessFinancial 
                 } : s
@@ -114,7 +105,6 @@ const StaffManagement: React.FC = () => {
                 name,
                 email: email.toLowerCase().trim(),
                 password,
-                pin,
                 role,
                 active: true,
                 canAccessFinancial
@@ -355,31 +345,16 @@ const StaffManagement: React.FC = () => {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Senha (6 dígitos)</label>
-                                    <input 
-                                        type="text" 
-                                        value={password}
-                                        onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                        className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:border-orange-500 focus:bg-white outline-none font-mono text-center tracking-widest text-sm"
-                                        placeholder="123456"
-                                    />
-                                    <p className="text-[10px] text-gray-400 mt-1">Exatamente 6 dígitos numéricos.</p>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-600 uppercase mb-1">PIN Rápido (4 dígitos)</label>
-                                    <input 
-                                        type="text" 
-                                        maxLength={4}
-                                        value={pin}
-                                        onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
-                                        className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:border-orange-500 focus:bg-white outline-none font-mono text-center tracking-[0.5em] text-sm"
-                                        placeholder="0000"
-                                    />
-                                    <p className="text-[10px] text-gray-400 mt-1">Para troca rápida em tablet compartilhado.</p>
-                                </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Senha de Acesso (6 dígitos)</label>
+                                <input 
+                                    type="text" 
+                                    value={password}
+                                    onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:border-orange-500 focus:bg-white outline-none font-mono tracking-widest text-sm"
+                                    placeholder="123456"
+                                />
+                                <p className="text-[10px] text-gray-400 mt-1">Exatamente 6 dígitos numéricos usados para entrar com o e-mail acima.</p>
                             </div>
 
                             {/* Seleção de Função / Cargo */}

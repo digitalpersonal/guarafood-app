@@ -7,7 +7,7 @@ import { useAuth } from '../services/authService';
 import { APP_VERSION } from './VersionChecker';
 import { fetchRestaurantByIdSecure, updateRestaurant } from '../services/databaseService';
 import { getErrorMessage } from '../services/api';
-import type { Order, StaffMember, CartItem, Restaurant } from '../types';
+import type { Order, CartItem, Restaurant } from '../types';
 import OrdersView from './OrdersView';
 import MenuManagement from './MenuManagement';
 import RestaurantSettings from './RestaurantSettings';
@@ -18,14 +18,12 @@ import TableManagement from './TableManagement';
 import ComandaManagement from './ComandaManagement';
 import WaiterMonitor from './WaiterMonitor';
 import StaffManagement from './StaffManagement';
-import MensalistasManager from './MensalistasManager';
-import PinPadModal from './PinPadModal';
 import HelpCenter from './HelpCenter';
-import GuaraFoodMasterGuide from './GuaraFoodMasterGuide';
 import { RestaurantShareModal } from './RestaurantShareModal';
 import AccountantFiscalView from './AccountantFiscalView';
 import { useSound } from '../hooks/useSound';
 import { useNotification } from '../hooks/useNotification';
+import SettingsWorkspaceLayout, { type SettingsNavItem } from './SettingsWorkspaceLayout';
 
 const ArrowLeftIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
@@ -39,20 +37,36 @@ const LogoutIcon: React.FC<{ className?: string }> = ({ className }) => (
     </svg>
 );
 
-const LockClosedIcon: React.FC<{ className?: string }> = ({ className }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-    </svg>
-);
-
 const SalesDashboard = React.lazy(() => import('./SalesDashboard'));
 const CustomerList = React.lazy(() => import('./CustomerList'));
 
+type OperationalTab = 'orders' | 'waiter_monitor' | 'tables' | 'comandas' | 'help' | 'accountant';
+type RestaurantSettingsTab =
+    | 'printers'
+    | 'accountant'
+    | 'menu'
+    | 'featured_promo'
+    | 'financial'
+    | 'customers'
+    | 'delivery'
+    | 'hours'
+    | 'preorder'
+    | 'payments'
+    | 'appearance'
+    | 'kilo'
+    | 'loyalty'
+    | 'mensalistas'
+    | 'staff'
+    | 'system'
+    | 'help';
+
 const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { currentUser, logout } = useAuth();
-    const [activeTab, setActiveTab] = useState<'orders' | 'tables' | 'comandas' | 'waiter_monitor' | 'menu' | 'settings' | 'financial' | 'customers' | 'staff' | 'help' | 'mensalistas' | 'printers' | 'accountant'>(
+    const [activeTab, setActiveTab] = useState<OperationalTab>(
         () => (currentUser?.role === 'accountant' ? 'accountant' : 'orders')
     );
+    const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+    const [settingsTab, setSettingsTab] = useState<RestaurantSettingsTab>('system');
     const [orders, setOrders] = useState<Order[]>(() => {
         try {
             const cached = localStorage.getItem('guarafood-cached-orders');
@@ -90,22 +104,17 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { playNotification, initAudioContext } = useSound();
     const { addToast } = useNotification();
     
-    // Staff & Security
-    const [staffList, setStaffList] = useState<StaffMember[]>(() => {
-        try {
-            const cached = localStorage.getItem('guarafood-cached-staff');
-            return cached ? JSON.parse(cached) : [];
-        } catch {
-            return [];
-        }
-    });
-    const [currentStaffUser, setCurrentStaffUser] = useState<StaffMember | null>(null);
-    const [isPinPadOpen, setIsPinPadOpen] = useState(false);
+    // Modals rápidos
     const [isShareModalOpen, setIsShareModalOpen] = useState(false);
     const [isDeliveryFeeModalOpen, setIsDeliveryFeeModalOpen] = useState(false);
     const [quickDeliveryFee, setQuickDeliveryFee] = useState<number>(0);
     const [isSavingDeliveryFee, setIsSavingDeliveryFee] = useState(false);
-    const [isLocked, setIsLocked] = useState(localStorage.getItem('guarafood-panel-locked') === 'true');
+
+    useEffect(() => {
+        try {
+            localStorage.removeItem('guarafood-panel-locked');
+        } catch {}
+    }, []);
 
     const handleOpenDeliveryFeeModal = () => {
         setQuickDeliveryFee(restaurant?.deliveryFee != null ? Number(restaurant.deliveryFee) : 0);
@@ -255,8 +264,8 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     // Garante que, mesmo após limpar histórico ou pressionar F5, a impressão automática esteja ativada por padrão em terminais POS/Desktop não-garçom
     useEffect(() => {
         try {
-            const effectiveRole = currentStaffUser?.role || currentUser?.role;
-            const isWaiterRestricted = isLocked || effectiveRole === 'waiter' || effectiveRole === 'accountant';
+            const effectiveRole = currentUser?.role;
+            const isWaiterRestricted = effectiveRole === 'waiter' || effectiveRole === 'accountant';
             const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
             if (!isWaiterRestricted && !isMobileDevice) {
@@ -277,9 +286,9 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 }
             }
         } catch {}
-    }, [currentStaffUser?.role, currentUser?.role, isLocked, restaurant?.autoPrintOrders]);
+    }, [currentUser?.role, restaurant?.autoPrintOrders]);
 
-    // Carrega configuração de impressora e STAFF do Banco de Dados
+    // Carrega configuração da loja e impressoras do Banco de Dados
     useEffect(() => {
         if (!currentUser?.restaurantId) return;
         
@@ -311,7 +320,6 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         if (saved) setPrinterWidth(parseInt(saved, 10));
                     }
                     if (rest.staff) {
-                        setStaffList(rest.staff);
                         localStorage.setItem('guarafood-cached-staff', JSON.stringify(rest.staff));
                     }
                 } else {
@@ -326,110 +334,442 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         loadConfig();
     }, [currentUser, activeTab]); // Reload staff when tabs change (e.g. after editing staff)
 
-    const handleStaffLogin = (member: StaffMember) => {
-        setCurrentStaffUser(member);
-        setIsPinPadOpen(false);
-        
-        if (member.role === 'accountant') {
-            setIsLocked(false);
-            localStorage.setItem('guarafood-panel-locked', 'false');
-            setActiveTab('accountant');
-        } else if (member.role === 'manager' || member.role === 'operator') {
-            setIsLocked(false);
-            localStorage.setItem('guarafood-panel-locked', 'false');
-            if (activeTab === 'waiter_monitor' || activeTab === 'accountant') {
-                setActiveTab('orders');
-            }
-        } else {
-            // Garçons e Cozinha ficam em seus fluxos operacionais dedicados
-            setIsLocked(true);
-            localStorage.setItem('guarafood-panel-locked', 'true');
-            setActiveTab(member.role === 'kitchen' ? 'orders' : 'waiter_monitor');
-        }
-    };
-
-    const handleLockScreen = () => {
-        setCurrentStaffUser(null);
-        setIsLocked(true);
-        localStorage.setItem('guarafood-panel-locked', 'true');
-        setActiveTab('waiter_monitor');
-    };
-
-    const handleUnlockClick = () => {
-        setIsPinPadOpen(true);
-    };
-
     // Segurança Financeira: Determina se o usuário ativo atual tem autorização para o Financeiro
     const hasFinancialAccess = useMemo(() => {
-        // Se houver um atendente autenticado via PIN no terminal compartilhado
-        if (currentStaffUser) {
-            if (currentStaffUser.canAccessFinancial !== undefined) {
-                return Boolean(currentStaffUser.canAccessFinancial);
-            }
-            return currentStaffUser.role === 'manager';
-        }
-        // Se o usuário logado tiver permissão financeira definida explicitamente
         if (currentUser?.canAccessFinancial !== undefined) {
             return Boolean(currentUser.canAccessFinancial);
         }
-        // Por padrão, dono do restaurante (merchant), gerente e admin mestre mantêm acesso
         if (currentUser?.role === 'admin' || currentUser?.role === 'merchant' || currentUser?.role === 'manager') {
             return true;
         }
         return false;
-    }, [currentStaffUser, currentUser]);
+    }, [currentUser]);
 
-    // Determine visible tabs based on role, financial permissions and lock state
-    const visibleTabs = useMemo(() => {
-        const allTabs = ['orders', 'waiter_monitor', 'tables', 'comandas', 'menu', 'financial', 'accountant', 'customers', 'staff', 'printers', 'settings', 'help', 'mensalistas', 'master_guide'] as const;
-        
-        const effectiveRole = currentStaffUser?.role || currentUser?.role;
+    const effectiveRole = currentUser?.role;
+    const canOpenSettings =
+        effectiveRole !== 'waiter' &&
+        effectiveRole !== 'kitchen' &&
+        effectiveRole !== 'accountant';
 
-        // Acesso exclusivo do Contador: vê apenas a aba de emissão mensal SEFAZ
+    // Apenas os fluxos operacionais na tela inicial
+    const visibleTabs = useMemo<OperationalTab[]>(() => {
         if (effectiveRole === 'accountant') {
             return ['accountant'];
         }
-
-        // Se o painel estiver travado (Modo Garçom compartilhado via PIN)
-        if (isLocked) {
-            return ['waiter_monitor', 'tables', 'comandas', 'help'];
-        }
-
-        // Se o usuário logado for garçom
         if (effectiveRole === 'waiter') {
             return ['waiter_monitor', 'tables', 'comandas', 'help'];
         }
-
-        // Se o usuário logado for cozinha
         if (effectiveRole === 'kitchen') {
             return ['orders', 'help'];
         }
-        
-        let tabs = restaurant?.hasMensalistas ? [...allTabs] : allTabs.filter(t => t !== 'mensalistas');
+        return ['orders', 'waiter_monitor', 'tables', 'comandas'];
+    }, [effectiveRole]);
 
-        // SEGURANÇA MÁXIMA: Se não tem permissão financeira, bloqueia e oculta 'financial' e 'accountant'
-        if (!hasFinancialAccess) {
-            tabs = tabs.filter(t => t !== 'financial' && t !== 'accountant');
+    // Itens disponíveis dentro de Configurações — ordem personalizada dos módulos do restaurante
+    const settingsNavItems = useMemo<SettingsNavItem[]>(() => {
+        const items: SettingsNavItem[] = [];
+        const isNonOperator = effectiveRole !== 'operator';
+
+        if (isNonOperator) {
+            items.push({
+                id: 'system',
+                label: 'Alertas & Manutenção',
+                group: 'primary',
+                description: 'Ative campainha sonora nesta máquina, otimize a memória do Chrome e acesse as impressoras.',
+                usageFooter: {
+                    summary: 'Ajusta comportamentos locais do computador ou tablet usado no caixa/cozinha (campainha sonora e economia de memória do navegador) além de atalho rápido para impressoras.',
+                    steps: [
+                        'Ative Tocar Campainha em Novos Pedidos e clique em Testar Som para confirmar o áudio neste computador.',
+                        'Siga o guia de Desempenho do Navegador para impedir que o Chrome suspenda a aba e atrase alertas sonoros ou impressões.',
+                        'Confira o resumo das impressoras conectadas ou clique no atalho para ajustar setores e bobinas.',
+                    ],
+                    settingsDetails: [
+                        { name: 'Alertas Sonoros', description: 'Configuração salva localmente neste navegador para soar a campainha assim que chegar um pedido novo.' },
+                        { name: 'Economia de Memória / Tela Ativa', description: 'Mantém a guia do GuaraFood sempre desperta para nunca perder notificações nem pausar a fila de impressão.' },
+                        { name: 'Atalho de Impressoras', description: 'Mostra quantas impressoras estão configuradas na loja e leva direto à aba de Impressora.' },
+                    ],
+                    tip: 'Ao trocar de computador no caixa ou formatar a máquina, lembre-se de reativar os Alertas Sonoros e conferir a estação da Impressora.',
+                },
+            });
         }
 
-        // Se for atendente / operador de balcão (não é gerente nem dono)
-        if (effectiveRole === 'operator') {
-            // Atendente não configura o restaurante nem gerencia equipe nem vê notas fiscais
-            tabs = tabs.filter(t => t !== 'staff' && t !== 'settings' && t !== 'accountant');
+        items.push({
+            id: 'menu',
+            label: 'Cardápio',
+            group: 'primary',
+            description: 'Gerencie categorias, produtos, tamanhos, adicionais, combos, cupons de desconto e disponibilidade imediata.',
+            usageFooter: {
+                summary: 'Painel completo de gerenciamento dos itens vendidos tanto no aplicativo/link do cliente quanto nos lançamentos dos garçons e balcão.',
+                steps: [
+                    'Crie, renomeie ou reordene categorias e defina horários específicos caso alguma categoria só apareça em determinado turno.',
+                    'Cadastre produtos com foto, descrição, preço, grupos de opções (tamanhos, sabores, bordas) e adicionais.',
+                    'Use o botão de disponibilidade para pausar itens esgotados no momento sem apagar o cadastro.',
+                ],
+                settingsDetails: [
+                    { name: 'Categorias & Ordem', description: 'Define a sequência de seções exibidas no cardápio digital e serve de base para separar impressões de Cozinha e Bar.' },
+                    { name: 'Grupos de Opções e Adicionais', description: 'Permite configurar escolha obrigatória de sabores, pontos da carne ou complementos pagos à parte.' },
+                    { name: 'Combos e Cupons', description: 'Monte pacotes promocionais com múltiplos itens e crie códigos de desconto por valor fixo ou percentual.' },
+                    { name: 'Pausa Rápida de Produto', description: 'Oculta temporariamente itens sem estoque no aplicativo sem perder fotos nem configurações.' },
+                ],
+                tip: 'Mantenha cada produto na categoria correta para garantir o roteamento automático entre as impressoras de Cozinha e Bar.',
+            },
+        });
+
+        if (isNonOperator) {
+            items.push(
+                {
+                    id: 'delivery',
+                    label: 'Entregas & Frete',
+                    group: 'primary',
+                    description: 'Defina a taxa fixa de entrega, atalhos rápidos, pausa de delivery (só retirada) e cidade atendida.',
+                    usageFooter: {
+                        summary: 'Centraliza todas as regras geográficas e financeiras de entrega da loja: quanto o cliente paga de frete, se o delivery está ativo agora e em qual cidade sua loja aparece.',
+                        steps: [
+                            'Informe o valor da taxa fixa de entrega (ou clique em Grátis para frete zero) e use o botão Salvar Taxa de Frete Agora se quiser aplicar na hora.',
+                            'Em dias de chuva ou falta de motoboy, ative Desativar Entregas para aceitar somente retirada no balcão.',
+                            'Confira o campo Cidade de Atendimento para garantir que clientes com GPS na sua região encontrem a loja e salve.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Valor Cobrado por Entrega (R$)', description: 'Taxa fixa somada automaticamente ao carrinho nos pedidos com opção Entrega.' },
+                            { name: 'Atalhos Rápidos de Frete', description: 'Botões de 1 clique (Grátis até R$ 12) para alterar o valor sem precisar digitar.' },
+                            { name: 'Apenas Retirada no Balcão', description: 'Oculta temporariamente a opção de delivery no cardápio digital mantendo retirada e mesas ativos.' },
+                            { name: 'Cidade de Atendimento', description: 'Define em qual município a loja é exibida na vitrine principal do GuaraFood.' },
+                        ],
+                        tip: 'Na correria do expediente, você também pode clicar no botão Frete no cabeçalho superior para mudar o valor sem sair da tela de pedidos.',
+                    },
+                },
+                {
+                    id: 'hours',
+                    label: 'Horários & Marmitas',
+                    group: 'primary',
+                    description: 'Configure dias da semana, 1º e 2º turnos de atendimento e o horário exclusivo de venda de marmitas.',
+                    usageFooter: {
+                        summary: 'Controla automaticamente quando o cardápio digital aparece como Aberto ou Fechado para os clientes, além de definir o intervalo específico em que marmitas de almoço ficam disponíveis.',
+                        steps: [
+                            'Marque a caixa ao lado de cada dia da semana em que o restaurante funciona.',
+                            'Defina a abertura e fechamento do 1º turno e preencha o 2º turno caso feche durante a tarde.',
+                            'Ajuste os horários de Início e Fim das Marmitas (Almoço) e clique em Salvar Configurações da Loja.',
+                        ],
+                        settingsDetails: [
+                            { name: '1º Turno (Diurno/Principal)', description: 'Horário padrão de abertura e encerramento de cada dia marcado como aberto.' },
+                            { name: '2º Turno (Opcional)', description: 'Permite ter dois períodos no mesmo dia (ex: almoço das 11h às 14h e jantar das 18h às 23h).' },
+                            { name: 'Horário de Marmitas', description: 'Limita o pedido de marmitas exclusivamente à faixa de horário configurada para o almoço.' },
+                        ],
+                        tip: 'Sempre confira todos os dias da semana após feriados ou mudanças de expediente para não receber pedidos fora da hora.',
+                    },
+                }
+            );
         }
 
-        return tabs;
-    }, [currentUser, currentStaffUser, isLocked, restaurant, hasFinancialAccess]);
+        items.push({
+            id: 'printers',
+            label: 'Impressora',
+            group: 'primary',
+            description: 'Configure impressoras térmicas (58mm/80mm), setores de produção e estação automática deste computador.',
+            usageFooter: {
+                summary: 'Controla em quais impressoras térmicas cada via do pedido é impressa (Caixa/Balcão, Cozinha ou Bar), evitando papel desperdiçado e garantindo que cada setor receba apenas o que prepara.',
+                steps: [
+                    'Cadastre suas impressoras informando largura da bobina (80mm ou 58mm) e tipo de setor.',
+                    'Mapeie as categorias do cardápio que devem sair em cada impressora (ex: Lanches na Cozinha, Bebidas no Bar).',
+                    'Escolha qual estação este computador representa e clique em Imprimir Teste para confirmar o alinhamento.',
+                ],
+                settingsDetails: [
+                    { name: 'Estação deste Computador', description: 'Define se esta máquina imprime todas as vias, apenas Cozinha, apenas Balcão ou fica desativada como servidor de impressão.' },
+                    { name: 'Largura da Bobina (58mm / 80mm)', description: 'Ajusta automaticamente o tamanho da fonte e quebras de linha para caber na sua impressora térmica.' },
+                    { name: 'Roteamento por Categoria', description: 'Envia somente itens das categorias escolhidas para a impressora de produção daquele setor.' },
+                    { name: 'Via Completa vs. Via Cozinha', description: 'A via completa inclui valores e endereço; a via de cozinha destaca apenas quantidades, sabores e observações.' },
+                ],
+                tip: 'Para imprimir direto sem abrir a janela de confirmação do navegador, abra o Google Chrome com o atalho --kiosk-printing ativado.',
+            },
+        });
 
-    // Force tab if current is not allowed
+        if (isNonOperator) {
+            items.push(
+                {
+                    id: 'staff',
+                    label: 'Equipe & Acessos',
+                    group: 'primary',
+                    description: 'Cadastre garçons, cozinha, atendentes, gerentes e contadores com login próprio e controle financeiro.',
+                    usageFooter: {
+                        summary: 'Controla quem pode operar cada área do painel, protegendo dados financeiros, notas fiscais e alterações de preço contra acessos indevidos.',
+                        steps: [
+                            'Adicione cada colaborador definindo nome, e-mail, senha de 6 dígitos e função (Garçom, Atendente, Cozinha, Gerente ou Contador).',
+                            'Defina individualmente quem possui permissão para visualizar o Financeiro e relatórios de vendas.',
+                            'Ative ou desative o acesso do colaborador a qualquer momento diretamente no cartão da equipe.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Perfis de Acesso', description: 'Garçom enxerga apenas salão/mesas/comandas; Cozinha vê pedidos; Atendente opera vendas sem alterar configurações da loja.' },
+                            { name: 'Login Individual (E-mail e Senha)', description: 'Cada colaborador acessa o GuaraFood direto do seu celular ou computador usando seu próprio e-mail e senha de 6 dígitos.' },
+                            { name: 'Permissão Financeira', description: 'Restringe acesso a faturamento total, fechamento de caixa e emissão fiscal apenas a pessoas autorizadas.' },
+                        ],
+                        tip: 'Crie contas individuais com perfil Garçom ou Cozinha para que cada membro veja exatamente apenas o que precisa no trabalho.',
+                    },
+                },
+                {
+                    id: 'featured_promo',
+                    label: 'Promoções em Destaque',
+                    group: 'primary',
+                    description: 'Crie ofertas especiais e combos com preço fixo exibidos em destaque no topo do cardápio digital.',
+                    usageFooter: {
+                        summary: 'Módulo exclusivo para montar campanhas promocionais visuais no topo da vitrine da loja, ideais para dias específicos da semana ou queima de estoque.',
+                        steps: [
+                            'Clique para criar uma nova promoção informando título atrativo, descrição, foto e preço promocional.',
+                            'Selecione os dias da semana em que a promoção deve ficar ativa automaticamente.',
+                            'Escolha os itens participantes e ative frete grátis na oferta caso deseje impulsionar as vendas.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Preço Original vs. Preço Fixo', description: 'Exibe o valor antigo riscado ao lado do valor promocional para destacar o desconto ao cliente.' },
+                            { name: 'Dias da Semana Ativos', description: 'Programa automaticamente em quais dias (ex: só terça a quinta) a oferta aparece para compra.' },
+                            { name: 'Frete Grátis na Promoção', description: 'Zera a taxa de entrega exclusivamente quando o pedido incluir esta oferta em destaque.' },
+                            { name: 'Ativar / Pausar Oferta', description: 'Liga ou desliga a vitrine promocional sem excluir a campanha já montada.' },
+                        ],
+                        tip: 'Use promoções programadas em dias de menor movimento para aumentar o volume de pedidos sem mexer no preço fixo do cardápio.',
+                    },
+                },
+                {
+                    id: 'kilo',
+                    label: 'Comida por Kilo',
+                    group: 'primary',
+                    description: 'Ative o lançamento de refeições por peso na balança e configure o preço cobrado por quilograma.',
+                    usageFooter: {
+                        summary: 'Permite que o caixa ou garçom lance itens de self-service / buffet informando apenas o peso da balança, calculando o total automaticamente.',
+                        steps: [
+                            'Ative a opção Ativar Venda por Peso.',
+                            'Informe o Valor do Quilo (R$) exatamente como é praticado no restaurante.',
+                            'Salve as configurações para liberar o campo de peso nos lançamentos de mesas, comandas e balcão.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Ativar Venda por Peso', description: 'Habilita a função de cálculo por balança dentro do painel operacional do restaurante.' },
+                            { name: 'Valor do Quilo (R$)', description: 'Preço base por 1,000 kg usado na fórmula automática (Peso informado × Valor do Quilo).' },
+                        ],
+                        tip: 'Sempre atualize o Valor do Quilo aqui quando houver reajuste de tabela no buffet para manter o caixa exato.',
+                    },
+                },
+                {
+                    id: 'loyalty',
+                    label: 'Clube de Fidelidade',
+                    group: 'primary',
+                    description: 'Recompense clientes recorrentes com acúmulo de pontos a cada real gasto e prêmios configuráveis.',
+                    usageFooter: {
+                        summary: 'Programa automático de fidelização que incentiva o cliente a voltar sempre ao seu restaurante acumulando pontos a cada compra.',
+                        steps: [
+                            'Ative a chave Ativar Clube de Pontos para ligar o programa na loja.',
+                            'Defina quantos pontos o cliente ganha por cada R$ 1,00 gasto e quantos pontos precisa acumular para resgatar.',
+                            'Escolha o tipo de recompensa (Desconto Fixo em R$, % de Desconto ou Prêmio Físico) e salve.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Pontos por R$ 1,00', description: 'Define a velocidade de pontuação (ex: 1 ponto por real ou 2 pontos em campanhas especiais).' },
+                            { name: 'Pontos para Resgate', description: 'Meta mínima acumulada pelo cliente para liberar o benefício na próxima compra.' },
+                            { name: 'Tipo de Recompensa', description: 'Permite premiar com desconto em dinheiro (R$), porcentagem (%) sobre o pedido ou um item físico gratuito.' },
+                        ],
+                        tip: 'Confira o quadro Resumo na parte inferior do formulário antes de salvar para validar a margem de desconto oferecida.',
+                    },
+                }
+            );
+        }
+
+        items.push({
+            id: 'customers',
+            label: 'Clientes',
+            group: 'primary',
+            description: 'Consulte a base de clientes atendidos, telefones de contato, endereços recentes e histórico de pedidos.',
+            usageFooter: {
+                summary: 'Agenda automática construída a partir de todos os pedidos válidos recebidos pela loja no delivery, retirada ou salão.',
+                steps: [
+                    'Use a busca por nome ou telefone para localizar rapidamente o cadastro de qualquer cliente.',
+                    'Consulte a frequência de compras e os pedidos anteriores realizados por aquele contato.',
+                    'Utilize os dados salvos para agilizar confirmações de entrega ou atendimento telefônico.',
+                ],
+                settingsDetails: [
+                    { name: 'Busca Rápida', description: 'Filtra instantaneamente a lista pelo nome completo, apelido ou número de WhatsApp/telefone.' },
+                    { name: 'Último Endereço Utilizado', description: 'Guarda o endereço mais recente informado pelo cliente para facilitar conferência em entregas recorrentes.' },
+                    { name: 'Frequência de Pedidos', description: 'Ajuda a identificar clientes mais fiéis para ações promocionais ou atendimento prioritário.' },
+                ],
+                tip: 'Mantenha o telefone correto nos pedidos de balcão sempre que possível para enriquecer sua base de clientes recorrentes.',
+            },
+        });
+
+        if (hasFinancialAccess) {
+            items.push({
+                id: 'financial',
+                label: 'Financeiro',
+                group: 'primary',
+                description: 'Acompanhe faturamento, ticket médio, divisão por forma de pagamento, despesas e fechamento de caixa.',
+                usageFooter: {
+                    summary: 'Visão consolidada da saúde financeira do restaurante, detalhando vendas por canal (Delivery, Retirada, Mesas e Comandas) e por meio de pagamento.',
+                    steps: [
+                        'Selecione o período desejado (hoje, semana, mês ou intervalo personalizado) para atualizar os totais.',
+                        'Confira o detalhamento entre Dinheiro, Pix, Cartão de Crédito, Cartão de Débito e Mensalistas.',
+                        'Lance despesas do caixa e utilize o resumo de fechamento para conferência ou impressão em bobina térmica.',
+                    ],
+                    settingsDetails: [
+                        { name: 'Total Líquido vs. Cancelados', description: 'Pedidos cancelados são descontados automaticamente para o fechamento refletir apenas o valor real vendido.' },
+                        { name: 'Ticket Médio e Volume', description: 'Mostra quantos pedidos foram concluídos e o valor médio gasto por cliente no período selecionado.' },
+                        { name: 'Registro de Despesas', description: 'Permite abater saídas rápidas de caixa (gelo, troco, motoboy, insumos) direto no relatório.' },
+                        { name: 'Fechamento Térmico', description: 'Gera um comprovante resumido do turno pronto para imprimir na impressora do caixa.' },
+                    ],
+                    tip: 'Faça a conferência do fechamento ao final de cada turno para cruzar os valores do Pix e da maquininha com o sistema.',
+                },
+            });
+        }
+
+        if (isNonOperator) {
+            items.push({
+                id: 'mensalistas',
+                label: 'Mensalistas',
+                group: 'primary',
+                description: 'Habilite o módulo de mensalistas na loja e administre cadastros, consumo e pagamentos periódicos.',
+                usageFooter: {
+                    summary: 'Unifica a ativação e o controle completo de clientes que possuem acordo mensal ou conta periódica com o restaurante.',
+                    steps: [
+                        'Ative a chave Ativar Mensalistas na Loja e clique em Salvar Configurações da Loja para liberar esta opção no caixa e nas mesas.',
+                        'Cadastre os mensalistas com nome, telefone, valor/plano e data de próximo vencimento.',
+                        'Consulte os pedidos vinculados a cada mensalista e registre os pagamentos recebidos no fechamento.',
+                    ],
+                    settingsDetails: [
+                        { name: 'Ativar Mensalistas na Loja', description: 'Habilita a opção Mensalista nas formas de recebimento e no acompanhamento operacional.' },
+                        { name: 'Carteira de Mensalistas', description: 'Lista os clientes cadastrados, histórico de pedidos consumidos e situação do pagamento mensal.' },
+                    ],
+                    tip: 'Cadastre sempre o telefone com WhatsApp de cada mensalista para enviar rapidamente o extrato do mês.',
+                },
+            });
+        }
+
+        if (hasFinancialAccess) {
+            items.push({
+                id: 'accountant',
+                label: 'Nota fiscal',
+                group: 'primary',
+                description: 'Emita NFC-e para pedidos concluídos, acompanhe rejeições da SEFAZ, baixe XML/DANFE e exporte o lote mensal.',
+                usageFooter: {
+                    summary: 'Central de emissão e auditoria fiscal (NFC-e Modelo 65) integrada à Focus NFe e SEFAZ, permitindo emitir notas avulsas ou em lote direto dos pedidos.',
+                    steps: [
+                        'Selecione o mês e o ano desejados e filtre por Pendentes, Emitidas ou Com Rejeição.',
+                        'Clique em Transmitir Agora em um pedido ou marque vários pedidos para emissão em lote.',
+                        'Após autorizada, imprima o DANFE térmico, baixe o XML oficial ou gere o pacote ZIP/PDF para o contador.',
+                    ],
+                    settingsDetails: [
+                        { name: 'CPF / CNPJ na Nota', description: 'Permite informar ou corrigir o documento do cliente antes de retransmitir uma nota com erro ou pendente.' },
+                        { name: 'Status na SEFAZ', description: 'Exibe em tempo real se o cupom foi Autorizado, está Processando ou retornou código de rejeição com motivo detalhado.' },
+                        { name: 'Exportação Contábil Mensal', description: 'Gera relatório em PDF e arquivos XML completos do período para envio direto à contabilidade.' },
+                        { name: 'Configuração de Token e CSC', description: 'As chaves técnicas Focus NFe e código CSC são gerenciadas na Administração Master para segurança fiscal.' },
+                    ],
+                    tip: 'Caso alguma nota retorne rejeição por dado cadastral do cliente, edite o documento no próprio pedido e clique novamente em Transmitir.',
+                },
+            });
+        }
+
+        if (isNonOperator) {
+            items.push(
+                {
+                    id: 'preorder',
+                    label: 'Encomendas Programadas',
+                    group: 'primary',
+                    description: 'Ative pedidos antecipados durante a semana com dia, janela de entrega e prazo limite de corte.',
+                    usageFooter: {
+                        summary: 'Recurso ideal para estabelecimentos que trabalham sob encomenda (ex: comida japonesa em dias fixos, assados de domingo ou kits sob reserva), informando claramente ao cliente quando o pedido será entregue.',
+                        steps: [
+                            'Ative a chave Modo Encomenda Programada para habilitar o agendamento no cardápio.',
+                            'Preencha o Dia da Entrega (ex: Sexta-feira) e o Horário de Entrega (ex: 18:00 às 21:00).',
+                            'Informe opcionalmente o prazo limite de corte (ex: Pedidos até quinta às 20h) e salve.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Modo Encomenda Programada', description: 'Exibe um aviso estruturado no cardápio e nos pedidos indicando que se trata de entrega agendada.' },
+                            { name: 'Dia e Horário da Entrega', description: 'Mostra exatamente ao cliente quando a produção agendada sairá para entrega ou retirada.' },
+                            { name: 'Informações de Corte', description: 'Deixa claro até que dia e hora o cliente pode confirmar a encomenda para entrar no lote.' },
+                        ],
+                        tip: 'Combine o Modo Encomenda Programada com uma Informação Especial curta na aba Capa & Aviso para reforçar as regras ao cliente.',
+                    },
+                },
+                {
+                    id: 'payments',
+                    label: 'Pagamentos & Pix',
+                    group: 'primary',
+                    description: 'Configure Pix automático e Cartão Online (Mercado Pago ou Asaas) além da chave Pix manual.',
+                    usageFooter: {
+                        summary: 'Define como o restaurante recebe pagamentos digitais diretamente no checkout do aplicativo, confirmando Pix e cartões automaticamente sem precisar conferir comprovante manual.',
+                        steps: [
+                            'Escolha seu gateway principal (Mercado Pago ou Asaas) e cole o Token de Produção / API Key.',
+                            'Se usar Mercado Pago e quiser aceitar Crédito/Débito online, ative Aceitar Cartão Online (Checkout Pro).',
+                            'Preencha a Chave Pix Manual caso queira exibi-la no atendimento de balcão/mesa e siga o Guia Mercado Pago se precisar configurar webhooks.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Gateway Ativo (Mercado Pago / Asaas)', description: 'Seleciona qual provedor gera o QR Code Pix automático com baixa instantânea no painel.' },
+                            { name: 'Access Token / API Key', description: 'Chave secreta de produção obtida na sua conta do provedor para autenticar as cobranças da loja.' },
+                            { name: 'Cartão Online (Checkout Pro)', description: 'Direciona o cliente ao ambiente protegido do Mercado Pago para pagar no cartão e retornar confirmado.' },
+                            { name: 'Chave Pix Manual', description: 'Chave exibida para conferência simples quando o pagamento for feito fora da geração automática.' },
+                        ],
+                        tip: 'Sempre utilize credenciais de Produção (não de teste) e valide o webhook seguindo os 3 passos exibidos na própria aba.',
+                    },
+                },
+                {
+                    id: 'appearance',
+                    label: 'Capa & Aviso da Vitrine',
+                    group: 'primary',
+                    description: 'Envie a imagem de capa do cardápio digital e defina a Informação Especial exibida abaixo do nome.',
+                    usageFooter: {
+                        summary: 'Controla os principais elementos visuais que recebem o cliente quando ele abre o cardápio da sua loja no celular ou computador.',
+                        steps: [
+                            'Selecione uma foto horizontal nítida (recomendado 1200x600px) para personalizar a Capa do Cardápio.',
+                            'Se desejar destacar um recado fixo (ex: prazo de entrega, taxa ou aviso de encomenda), escreva no campo Informação Especial.',
+                            'Clique em Salvar Configurações da Loja para publicar a capa e o aviso no cardápio digital.',
+                        ],
+                        settingsDetails: [
+                            { name: 'Capa do Cardápio', description: 'Banner superior exibido na página da loja. As imagens enviadas são otimizadas automaticamente para carregar rápido.' },
+                            { name: 'Informação Especial', description: 'Faixa de destaque exibida logo abaixo do título da loja; deixe em branco sempre que não quiser mostrar nenhum aviso.' },
+                        ],
+                        tip: 'Evite textos muito longos na Informação Especial: frases diretas de 1 ou 2 linhas chamam mais atenção no celular.',
+                    },
+                }
+            );
+        }
+
+        items.push(
+            {
+                id: 'help',
+                label: 'Central de Ajuda & Guia',
+                group: 'support',
+                description: 'Super manual completo com busca por tema, passo a passo de todas as funções do GuaraFood, impressão e NFC-e.',
+                usageFooter: {
+                    summary: 'Guia definitivo unificado cobrindo desde o primeiro acesso e uso pelos garçons até impressoras térmicas, cardápio, mensalistas, financeiro e emissão fiscal.',
+                    steps: [
+                        'Digite qualquer palavra-chave na busca ou filtre por categoria (Salão, Cardápio, Impressão, Financeiro & Fiscal).',
+                        'Clique no capítulo desejado ou ative "Ler Tudo na Tela" para consultar o manual inteiro em sequência.',
+                        'Copie comandos como --kiosk-printing com um clique ou siga o guia técnico de NFC-e integrado.',
+                    ],
+                    settingsDetails: [
+                        { name: '13 Capítulos Completos', description: 'Explica todas as abas e ferramentas do restaurante sem deixar dúvidas operacionais.' },
+                        { name: 'Busca + Leitura Contínua', description: 'Permite ir direto ao assunto ou visualizar todos os módulos em uma única página.' },
+                    ],
+                    tip: 'Consulte o Capítulo 04 e o Capítulo 07 ao configurar um novo computador de caixa ou impressora térmica.',
+                },
+            }
+        );
+
+        return items;
+    }, [hasFinancialAccess, effectiveRole]);
+
+    // Force valid operational tab & valid settings section when permissions change
     useEffect(() => {
-        if (!visibleTabs.includes(activeTab as any)) {
-            const fallbackTab = visibleTabs.includes('orders' as any) 
-                ? 'orders' 
+        if (!visibleTabs.includes(activeTab)) {
+            const fallbackTab = visibleTabs.includes('orders')
+                ? 'orders'
                 : (visibleTabs[0] || 'waiter_monitor');
-            setActiveTab(fallbackTab as any);
+            setActiveTab(fallbackTab);
         }
     }, [visibleTabs, activeTab]);
+
+    useEffect(() => {
+        if (!canOpenSettings && isSettingsOpen) {
+            setIsSettingsOpen(false);
+        }
+    }, [canOpenSettings, isSettingsOpen]);
+
+    useEffect(() => {
+        if (settingsNavItems.length > 0 && !settingsNavItems.some((item) => item.id === settingsTab)) {
+            setSettingsTab(settingsNavItems[0].id as RestaurantSettingsTab);
+        }
+    }, [settingsNavItems, settingsTab]);
 
     const processOrdersUpdate = useCallback((allOrders: Order[]) => {
         const areNotificationsEnabled = localStorage.getItem('guarafood-notifications-enabled') === 'true';
@@ -506,8 +846,8 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             const isAutoPrintActive = restaurant?.autoPrintOrders ?? (localStorage.getItem('guarafood-auto-print-orders') !== 'false');
             const storedIsPrintServer = localStorage.getItem('guarafood-is-print-server');
             const stationId = localStorage.getItem('guarafood-print-station-id') || localStorage.getItem('guarafood-print-server-role') || 'all';
-            const effectiveRole = currentStaffUser?.role || currentUser?.role;
-            const isWaiterRestricted = isLocked || effectiveRole === 'waiter' || effectiveRole === 'accountant';
+            const effectiveRole = currentUser?.role;
+            const isWaiterRestricted = effectiveRole === 'waiter' || effectiveRole === 'accountant';
             const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
             const isPrintServer = !isWaiterRestricted && storedIsPrintServer !== 'false' && stationId !== 'off' && (storedIsPrintServer === 'true' || !isMobileDevice);
 
@@ -570,7 +910,7 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             }
 
             const newestOrder = ordersToAlert[0];
-            const effectiveRoleForAlert = currentStaffUser?.role || currentUser?.role;
+            const effectiveRoleForAlert = currentUser?.role;
             if (areNotificationsEnabled && effectiveRoleForAlert !== 'accountant') {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                     try {
@@ -606,7 +946,7 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         lastSuccessfulSyncRef.current = Date.now();
         setLastSuccessfulSyncTime(Date.now());
         setConnectionStatus('CONNECTED');
-    }, [playNotification, restaurant, currentStaffUser?.role, currentUser?.role, isLocked, addToast]);
+    }, [playNotification, restaurant, currentUser?.role, addToast]);
 
     const forceSync = useCallback(async () => {
         if (!currentUser?.restaurantId || isSyncingRef.current) return;
@@ -856,8 +1196,8 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     useEffect(() => {
         const storedIsPrintServer = localStorage.getItem('guarafood-is-print-server');
         const stationId = localStorage.getItem('guarafood-print-station-id') || localStorage.getItem('guarafood-print-server-role') || 'all';
-        const effectiveRole = currentStaffUser?.role || currentUser?.role;
-        const isWaiterRestricted = isLocked || effectiveRole === 'waiter' || effectiveRole === 'accountant';
+        const effectiveRole = currentUser?.role;
+        const isWaiterRestricted = effectiveRole === 'waiter' || effectiveRole === 'accountant';
         const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
         // Ativo se explicitamente ativado OU se estiver em terminal POS desktop não-garçom sem desativação explícita
@@ -1001,7 +1341,7 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             // Enfilera no spooler local de forma limpa
             setPrintQueue(prev => [...prev, ...pendingJobsToQueue]);
         }
-    }, [orders, playNotification, restaurant, isLocked, currentStaffUser, currentUser, printStationTick]);
+    }, [orders, playNotification, restaurant, currentUser, printStationTick]);
 
     const handleManualPrint = (order: Order, mode: 'full' | 'kitchen' | 'admin' | 'fiscal' = 'full', customItems?: CartItem[]) => {
         const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -1145,80 +1485,101 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         };
     }, [currentUser?.restaurantId]);
 
-    const renderContent = () => {
+    const renderOperationalContent = () => {
         switch (activeTab) {
             case 'orders':
-                return <OrdersView orders={orders} printerWidth={printerWidth} onPrint={handleManualPrint} currentStaffUser={currentStaffUser} restaurant={restaurant} />;
+                return <OrdersView orders={orders} printerWidth={printerWidth} onPrint={handleManualPrint} currentStaffUser={null} restaurant={restaurant} />;
             case 'waiter_monitor':
                 return (
                     <WaiterMonitor 
                         orders={orders} 
                         restaurant={restaurant} 
-                        currentStaffUser={currentStaffUser}
-                        onOpenTableDetail={(tableNumber) => setActiveTab('tables')}
-                        onOpenComandaDetail={(comandaNumber) => setActiveTab('comandas')}
+                        currentStaffUser={null}
+                        onOpenTableDetail={() => setActiveTab('tables')}
+                        onOpenComandaDetail={() => setActiveTab('comandas')}
                     />
                 );
             case 'tables':
-                return <TableManagement orders={orders} currentStaffUser={currentStaffUser} onPrint={handleManualPrint} restaurant={restaurant} />;
+                return <TableManagement orders={orders} currentStaffUser={null} onPrint={handleManualPrint} restaurant={restaurant} />;
             case 'comandas':
-                return <ComandaManagement orders={orders} currentStaffUser={currentStaffUser} restaurant={restaurant} onPrint={handleManualPrint} />;
-            case 'menu': return <MenuManagement />;
+                return <ComandaManagement orders={orders} currentStaffUser={null} restaurant={restaurant} onPrint={handleManualPrint} />;
+            case 'accountant':
+                return <AccountantFiscalView restaurant={restaurant} onUpdateRestaurant={(updated) => setRestaurant(updated)} />;
+            case 'help':
+                return <HelpCenter onBack={() => setActiveTab(visibleTabs[0] || 'orders')} />;
+            default:
+                return null;
+        }
+    };
+
+    const renderSettingsContent = () => {
+        switch (settingsTab) {
+            case 'printers':
+                return restaurant ? (
+                    <PrinterManagement
+                        restaurant={restaurant}
+                        onUpdateRestaurant={(updated) => setRestaurant(updated)}
+                    />
+                ) : (
+                    <div className="p-8 text-center text-sm text-slate-500">Carregando dados de impressoras...</div>
+                );
+            case 'accountant':
+                return <AccountantFiscalView restaurant={restaurant} onUpdateRestaurant={(updated) => setRestaurant(updated)} />;
+            case 'menu':
+                return <MenuManagement />;
+            case 'featured_promo':
+            case 'delivery':
+            case 'hours':
+            case 'preorder':
+            case 'payments':
+            case 'appearance':
+            case 'kilo':
+            case 'loyalty':
+            case 'mensalistas':
+            case 'system':
+                return (
+                    <RestaurantSettings
+                        controlledSection={settingsTab}
+                        onNavigateToPrinters={() => setSettingsTab('printers')}
+                        onRestaurantUpdated={(updated) => setRestaurant(updated)}
+                    />
+                );
             case 'financial':
                 if (!hasFinancialAccess) {
                     return (
-                        <div className="p-8 text-center bg-white rounded-2xl max-w-md mx-auto my-12 border border-gray-200 shadow-sm animate-fadeIn">
-                            <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl font-bold">
-                                🔒
-                            </div>
-                            <h3 className="text-xl font-black text-gray-800 mb-1">Acesso Financeiro Restrito</h3>
-                            <p className="text-sm text-gray-500">
+                        <div className="p-8 text-center bg-white rounded-xl max-w-md mx-auto my-8 border border-slate-200">
+                            <h3 className="text-lg font-semibold text-slate-900 mb-1">Acesso Financeiro Restrito</h3>
+                            <p className="text-sm text-slate-500">
                                 Seu perfil de usuário não possui autorização para visualizar relatórios de vendas, faturamento total ou fluxo de caixa deste restaurante.
                             </p>
-                            <button
-                                onClick={() => setActiveTab('orders')}
-                                className="mt-5 px-5 py-2.5 bg-orange-600 text-white text-xs font-black uppercase tracking-wider rounded-xl hover:bg-orange-700 transition-all shadow-md active:scale-95"
-                            >
-                                Ir para Tela de Pedidos
-                            </button>
                         </div>
                     );
                 }
                 return (
-                    <React.Suspense fallback={<div className="p-4 text-center">Carregando financeiro...</div>}>
-                        <SalesDashboard currentStaffUser={currentStaffUser} />
+                    <React.Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Carregando financeiro...</div>}>
+                        <SalesDashboard currentStaffUser={null} />
                     </React.Suspense>
                 );
             case 'customers':
                 return (
-                    <React.Suspense fallback={<div className="p-4 text-center">Carregando clientes...</div>}>
+                    <React.Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Carregando clientes...</div>}>
                         <CustomerList orders={orders} />
                     </React.Suspense>
                 );
-            case 'staff': return <StaffManagement />;
-            case 'mensalistas': return <MensalistasManager />;
-            case 'settings': return <RestaurantSettings onNavigateToPrinters={() => setActiveTab('printers')} />;
-            case 'printers':
-                return restaurant ? (
-                    <div className="max-w-6xl mx-auto p-4 sm:p-6">
-                        <PrinterManagement 
-                            restaurant={restaurant} 
-                            onUpdateRestaurant={(updated) => setRestaurant(updated)} 
-                        />
-                    </div>
-                ) : null;
-            case 'accountant': return <AccountantFiscalView restaurant={restaurant} onUpdateRestaurant={(updated) => setRestaurant(updated)} />;
-            case 'master_guide': return <GuaraFoodMasterGuide onBack={() => setActiveTab('orders')} />;
-            case 'help': return <HelpCenter onBack={() => setActiveTab('orders')} />;
-            default: return null;
+            case 'staff':
+                return <StaffManagement />;
+            case 'help':
+                return <HelpCenter embedded onBack={() => setIsSettingsOpen(false)} />;
+            default:
+                return null;
         }
-    }
+    };
     
     // A tarja vermelha só é exibida se realmente ficarmos mais de 60 segundos sem conseguir atualizar os pedidos
     const showOfflineBanner = isBrowserOffline || (Date.now() - lastSuccessfulSyncTime > 60000);
     
     return (
-        <div className="w-full min-h-screen bg-gray-50" onClick={enableAudio} onTouchStart={enableAudio}>
+        <div className="font-dashboard w-full min-h-screen bg-slate-50 flex flex-col" onClick={enableAudio} onTouchStart={enableAudio}>
             {showOfflineBanner && (
                 <div 
                     className="text-white text-center text-[10px] uppercase tracking-widest font-black p-1.5 cursor-pointer bg-red-600 animate-pulse flex items-center justify-center gap-2 transition-all duration-500 z-50 sticky top-0"
@@ -1229,72 +1590,58 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 </div>
             )}
 
-            <header className="p-4 sticky top-0 bg-gray-50 z-20 border-b flex justify-between items-center gap-4">
-                <div className="flex items-center space-x-4 flex-grow min-w-0">
-                    <button onClick={onBack} className="bg-white rounded-full p-2 shadow-md hover:bg-gray-100 transition-colors flex-shrink-0">
-                        <ArrowLeftIcon className="w-6 h-6 text-gray-800"/>
+            <header className="px-4 sm:px-6 py-3 sticky top-0 bg-white z-20 border-b border-slate-200 flex justify-between items-center gap-4">
+                <div className="flex items-center gap-3 flex-grow min-w-0">
+                    <button onClick={onBack} className="bg-white border border-slate-200 rounded-lg p-2 hover:bg-slate-50 transition-colors flex-shrink-0 cursor-pointer" title="Voltar ao início">
+                        <ArrowLeftIcon className="w-5 h-5 text-slate-700"/>
                     </button>
-                    <div className="flex flex-col">
-                        <h1 className="text-xl sm:text-2xl font-black text-gray-800 truncate flex items-center gap-2">
-                            {currentUser?.name || 'Painel Lojista'}
+                    <div className="flex flex-col min-w-0">
+                        <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate flex items-center gap-2">
+                            <span className="truncate">{restaurant?.name || currentUser?.name || 'Painel do Restaurante'}</span>
                             <span 
-                                className={`inline-block w-2.5 h-2.5 rounded-full transition-all duration-500 ${
+                                className={`inline-block w-2 h-2 rounded-full shrink-0 transition-colors ${
                                     connectionStatus === 'CONNECTED' 
-                                        ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' 
+                                        ? 'bg-emerald-500' 
                                         : (Date.now() - lastSuccessfulSyncTime < 45000 
-                                            ? 'bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.6)]' 
-                                            : 'bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)]')
+                                            ? 'bg-amber-500' 
+                                            : 'bg-red-500')
                                 }`} 
                                 title={
                                     connectionStatus === 'CONNECTED' 
                                         ? 'Conexão em Tempo Real Ativa' 
                                         : (Date.now() - lastSuccessfulSyncTime < 45000 
-                                            ? 'Tempo real instável, mas sistema sincronizado via canal HTTP de backup útil' 
+                                            ? 'Tempo real instável, sincronização HTTP ativa' 
                                             : 'Sem contato com o servidor. Verifique sua conexão...')
                                 }
                             />
                         </h1>
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs text-orange-600 font-bold uppercase">
-                                {currentStaffUser ? (
-                                    currentStaffUser.role === 'waiter' ? 'Garçom' :
-                                    currentStaffUser.role === 'kitchen' ? 'Cozinha' :
-                                    currentStaffUser.role === 'operator' ? 'Atendente' :
-                                    currentStaffUser.role === 'accountant' ? 'Contador (Fiscal)' :
-                                    currentStaffUser.role === 'manager' ? 'Gerente' : 'Equipe'
-                                ) : (
-                                    currentUser?.role === 'waiter' ? 'Garçom' :
-                                    currentUser?.role === 'kitchen' ? 'Cozinha' :
-                                    currentUser?.role === 'operator' ? 'Atendente' :
-                                    currentUser?.role === 'accountant' ? 'Contador (Fiscal)' :
-                                    currentUser?.role === 'manager' ? 'Gerente' : 'Administrador'
-                                )}
+                        <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
+                            <span className="font-semibold text-orange-600">
+                                {currentUser?.role === 'waiter' ? 'Garçom' :
+                                currentUser?.role === 'kitchen' ? 'Cozinha' :
+                                currentUser?.role === 'operator' ? 'Atendente' :
+                                currentUser?.role === 'accountant' ? 'Contador' :
+                                currentUser?.role === 'manager' ? 'Gerente' : 'Administrador'}
                             </span>
-                            {!hasFinancialAccess && (currentStaffUser?.role || currentUser?.role) !== 'accountant' && (
-                                <span className="text-[9px] bg-red-50 text-red-700 border border-red-200 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-1 shadow-xs" title="Usuário com restrição: Acesso financeiro bloqueado">
-                                    <span>🔒</span> Sem Financeiro
-                                </span>
+                            {!hasFinancialAccess && effectiveRole !== 'accountant' && (
+                                <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-rose-700 font-medium" title="Acesso financeiro restrito">Sem financeiro</span>
+                                </>
                             )}
-                            <span className="text-[9px] bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-bold">v{APP_VERSION}</span>
-                            {isWakeLocked ? (
-                                <span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-1 animate-pulse" title="A tela não entrará em repouso automaticamente para evitar que você perca pedidos novos!">
-                                    <span className="w-1 h-1 rounded-full bg-green-500 inline-block"></span>
-                                    Tela Ativa
-                                </span>
-                            ) : (
-                                <span 
-                                    onClick={requestWakeLock}
-                                    className="text-[9px] bg-gray-200 text-gray-500 hover:bg-orange-100 hover:text-orange-700 cursor-pointer px-1.5 py-0.5 rounded font-bold uppercase flex items-center gap-1 transition-colors"
-                                    title="O navegador permite repouso da tela. Clique para forçar a tela a ficar sempre ativada!"
-                                >
-                                    <span className="w-1 h-1 rounded-full bg-gray-400 inline-block"></span>
-                                    Tela Normal
-                                </span>
-                            )}
+                            <span aria-hidden="true">·</span>
+                            <button
+                                type="button"
+                                onClick={requestWakeLock}
+                                className={`cursor-pointer hover:text-slate-900 transition-colors ${isWakeLocked ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}
+                                title={isWakeLocked ? 'Tela mantida sempre ativa' : 'Clique para manter a tela sempre ativa'}
+                            >
+                                {isWakeLocked ? 'Tela ativa' : 'Tela normal'}
+                            </button>
                             {(() => {
                                 const stationId = localStorage.getItem('guarafood-print-station-id') || localStorage.getItem('guarafood-print-server-role') || 'all';
                                 const isExplicitlyOn = localStorage.getItem('guarafood-is-print-server') === 'true' && stationId !== 'off';
-                                if (!isExplicitlyOn || (currentStaffUser?.role || currentUser?.role) === 'accountant') return null;
+                                if (!isExplicitlyOn || effectiveRole === 'accountant') return null;
                                 const customPrinter = restaurant?.printers?.find(p => p.id === stationId);
                                 const stationLabel = customPrinter
                                     ? `Estação ${customPrinter.name}`
@@ -1304,106 +1651,124 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             ? 'Estação Balcão'
                                             : 'Estação Geral';
                                 return (
-                                    <span 
-                                        className="text-[9px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-1 shadow-xs"
-                                        title={`Este dispositivo está ativo como Estação de Impressão Automática (${stationLabel})`}
-                                    >
-                                        <span>🖨️</span>
-                                        {stationLabel}
-                                    </span>
+                                    <>
+                                        <span aria-hidden="true" className="hidden md:inline">·</span>
+                                        <span className="hidden md:inline text-slate-600 font-medium" title={`Impressão automática (${stationLabel})`}>
+                                            {stationLabel}
+                                        </span>
+                                    </>
                                 );
                             })()}
+                            <span aria-hidden="true" className="hidden sm:inline">·</span>
+                            <span className="hidden sm:inline font-dashboard-mono text-slate-400">v{APP_VERSION}</span>
                         </div>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    {currentUser?.role !== 'waiter' && currentUser?.role !== 'accountant' && currentStaffUser?.role !== 'accountant' && (
-                        isLocked ? (
-                            <button 
-                                onClick={handleUnlockClick}
-                                className="flex items-center gap-2 px-3 py-2 bg-orange-100 text-orange-600 rounded-xl hover:bg-orange-200 transition-all font-black text-[10px] uppercase tracking-wider shadow-sm"
-                                title="Desbloquear Painel Completo"
-                            >
-                                <LockClosedIcon className="w-5 h-5" />
-                                Modo Garçom
-                            </button>
-                        ) : (
-                            staffList.length > 0 && (
-                                <button 
-                                    onClick={handleLockScreen}
-                                    className="p-2 rounded-lg text-gray-400 hover:text-orange-600 transition-all"
-                                    title="Ativar Modo Garçom (Restrito)"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H3.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-                                    </svg>
-                                </button>
-                            )
-                        )
-                    )}
-                    {restaurant && (currentStaffUser?.role || currentUser?.role) !== 'accountant' && (
+                <div className="flex items-center gap-2 shrink-0">
+                    {restaurant && effectiveRole !== 'accountant' && effectiveRole !== 'waiter' && (
                         <>
                             <button 
                                 onClick={handleOpenDeliveryFeeModal}
-                                className="flex items-center gap-1.5 px-3 py-2 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-xl transition-all font-black text-[11px] uppercase tracking-wider shadow-xs cursor-pointer border border-orange-200"
+                                className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg transition-colors font-semibold text-xs cursor-pointer border border-slate-200 whitespace-nowrap shrink-0 font-dashboard-mono"
                                 title="Clique para alterar rapidamente a taxa de frete"
                             >
-                                <span>🛵</span>
-                                <span className="hidden sm:inline">Frete:</span>
-                                <span>{restaurant.deliveryFee > 0 ? `R$ ${Number(restaurant.deliveryFee).toFixed(2)}` : 'Grátis'}</span>
+                                <span>Frete: {restaurant.deliveryFee > 0 ? `R$ ${Number(restaurant.deliveryFee).toFixed(2)}` : 'Grátis'}</span>
                             </button>
                             <button 
                                 onClick={() => setIsShareModalOpen(true)}
-                                className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl transition-all font-black text-[11px] uppercase tracking-wider shadow-xs cursor-pointer border border-emerald-200"
+                                className="hidden md:flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg transition-colors font-semibold text-xs cursor-pointer border border-slate-200 whitespace-nowrap shrink-0"
                                 title="Divulgar Cardápio Oficial via WhatsApp"
                             >
-                                <span>📲</span>
-                                <span className="hidden md:inline">Cardápio & WhatsApp</span>
+                                <span>Compartilhar Cardápio</span>
                             </button>
                         </>
                     )}
                     <button 
                         onClick={forceSync}
-                        className={`p-2 rounded-lg transition-all ${isManualSyncing ? 'bg-orange-100 text-orange-600' : 'text-gray-400 hover:text-orange-600'}`}
+                        className={`p-2 rounded-lg transition-colors cursor-pointer ${isManualSyncing ? 'bg-orange-50 text-orange-600' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}
                         disabled={isManualSyncing}
                         title="Sincronizar Manualmente"
                     >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={`w-6 h-6 ${isManualSyncing ? 'animate-spin' : ''}`}>
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className={`w-5 h-5 ${isManualSyncing ? 'animate-spin' : ''}`}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                         </svg>
                     </button>
-                    <button onClick={logout} className="flex items-center space-x-2 p-2 text-gray-500 hover:text-red-600 rounded-lg transition-colors font-bold flex-shrink-0">
-                        <LogoutIcon className="w-6 h-6" />
+                    <button onClick={logout} className="flex items-center gap-1.5 px-3 py-2 text-slate-600 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors font-semibold text-sm flex-shrink-0 whitespace-nowrap cursor-pointer">
+                        <LogoutIcon className="w-5 h-5" />
                         <span className="hidden sm:inline">Sair</span>
                     </button>
                 </div>
             </header>
 
-             {visibleTabs.length > 1 && (
-                <nav className="p-4 border-b sticky top-[95px] bg-gray-50 z-10 overflow-x-auto no-scrollbar">
-                    <div className="flex space-x-2 rounded-xl bg-gray-200 p-1 min-w-max">
-                        {visibleTabs.map((tab) => {
-                            const labels: Record<string, string> = { 
-                                orders: 'Pedidos', waiter_monitor: '👀 Monitor Garçom (Salão)', tables: 'Mesas', comandas: 'Comandas', menu: 'Cardápio', 
-                                financial: 'Financeiro', customers: 'Clientes', staff: 'Equipe', 
-                                printers: '🖨️ Impressoras', settings: 'Config', help: 'Ajuda', mensalistas: 'Mensalistas',
-                                accountant: '📑 Notas Fiscais (SEFAZ)', master_guide: '📘 Guia Mestre'
-                            };
-                            return (
-                                <button 
-                                    key={tab}
-                                    onClick={() => setActiveTab(tab)} 
-                                    className={`px-4 py-2 text-center text-xs font-black uppercase rounded-lg transition-all ${activeTab === tab ? 'bg-white shadow-md text-orange-600 scale-105' : 'text-gray-500'}`}
-                                >
-                                    {labels[tab]}
-                                </button>
-                            );
-                        })}
+            {!isSettingsOpen && (visibleTabs.length > 1 || canOpenSettings) && (
+                <nav className="bg-white border-b border-slate-200 px-4 sm:px-6 sticky top-[69px] z-10">
+                    <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4 py-2 overflow-x-auto no-scrollbar">
+                        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+                            {visibleTabs.map((tab) => {
+                                const labels: Record<OperationalTab, string> = {
+                                    orders: 'Pedidos',
+                                    waiter_monitor: 'Garçons',
+                                    tables: 'Mesas',
+                                    comandas: 'Comandas',
+                                    help: 'Ajuda',
+                                    accountant: 'Nota Fiscal',
+                                };
+                                const isActive = activeTab === tab;
+                                return (
+                                    <button
+                                        key={tab}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab)}
+                                        className={`px-4 py-2 text-sm rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                            isActive
+                                                ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                                                : 'text-slate-600 font-medium hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {labels[tab]}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {canOpenSettings && (
+                            <button
+                                type="button"
+                                onClick={() => setIsSettingsOpen(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-4 h-4">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>Configurações</span>
+                            </button>
+                        )}
                     </div>
                 </nav>
             )}
 
-            <main className="flex-grow">{renderContent()}</main>
+            <main className="flex-grow">
+                {isSettingsOpen && canOpenSettings ? (
+                    <SettingsWorkspaceLayout
+                        breadcrumbRoot={restaurant?.name || 'Restaurante'}
+                        panelTitle="Configurações"
+                        backLabel="Voltar à tela dos pedidos"
+                        onBack={() => setIsSettingsOpen(false)}
+                        items={settingsNavItems}
+                        activeId={settingsTab}
+                        onSelect={(id) => setSettingsTab(id as RestaurantSettingsTab)}
+                        groupLabels={{
+                            primary: 'Módulos e Configurações',
+                            support: 'Suporte e manuais',
+                        }}
+                    >
+                        {renderSettingsContent()}
+                    </SettingsWorkspaceLayout>
+                ) : (
+                    renderOperationalContent()
+                )}
+            </main>
 
             <div ref={printSourceRef} className="hidden print:block" aria-hidden="true">
                 {printJob && (
@@ -1415,27 +1780,6 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     />
                 )}
             </div>
-
-            <PinPadModal 
-                isOpen={isPinPadOpen}
-                onClose={() => {
-                    // If locked and no user is set, we can't just close without login unless it's the owner cancelling the lock action?
-                    // But if we are in "Locked Mode", we must stay locked.
-                    // If we just clicked "Lock" and want to cancel, we can.
-                    if (isLocked && !currentStaffUser) {
-                        // If we are truly locked out (e.g. initial load), we might want to prevent close.
-                        // But here, 'isLocked' is just UI state.
-                        // Let's allow closing if user is the Owner (which they are if they are seeing this component).
-                        setIsPinPadOpen(false);
-                        setIsLocked(false);
-                    } else {
-                        setIsPinPadOpen(false);
-                    }
-                }}
-                staff={staffList}
-                onSuccess={handleStaffLogin}
-                title={isLocked ? "Desbloquear Gerente" : "Acesso Restrito"}
-            />
 
             {restaurant && (
                 <RestaurantShareModal 

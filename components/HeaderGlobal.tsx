@@ -1,5 +1,6 @@
 import React from 'react';
 import { Logo } from './Logo';
+import headerFoodShadow from '../src/assets/images/header_food_shadow_1796577815612.jpg';
 
 interface HeaderGlobalProps {
   onOrdersClick?: () => void;
@@ -29,8 +30,20 @@ const HeaderGlobal: React.FC<HeaderGlobalProps> = ({
   backLabel = "Voltar" 
 }) => {
   return (
-    <header className="bg-black shadow-md fixed top-0 left-0 right-0 z-50 h-[68px] flex items-center">
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 flex items-center justify-between">
+    <header className="bg-black shadow-md fixed top-0 left-0 right-0 z-50 h-[68px] flex items-center overflow-hidden">
+      {/* Fundo em sombra gastronômica visível mantendo o topo preto */}
+      <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+        <img
+          src={headerFoodShadow}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-[center_80%] opacity-65 saturate-75 contrast-115"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/70 to-black/15" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/35" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-3 sm:px-4 flex items-center justify-between">
         
         {/* Lado Esquerdo: Botão Voltar discreto quando aplicável */}
         <div className="w-10 sm:w-16 flex items-center justify-start flex-shrink-0">

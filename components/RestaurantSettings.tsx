@@ -1,28 +1,105 @@
-
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../services/authService';
 import { useNotification } from '../hooks/useNotification';
 import { useSound } from '../hooks/useSound';
-import { supabase } from '../services/api';
+import { supabase, getErrorMessage } from '../services/api';
 import { fetchRestaurantByIdSecure, updateRestaurant } from '../services/databaseService';
-import { clearTodayTableOrders } from '../services/orderService';
-import type { Restaurant, OperatingHours, Order } from '../types';
+import type { Restaurant, OperatingHours } from '../types';
 import Spinner from './Spinner';
-import PrintableOrder from './PrintableOrder';
-import { printThermalElement } from '../utils/thermalPrint';
 import PrinterManagement from './PrinterManagement';
 import MensalistasManager from './MensalistasManager';
 import MercadoPagoGuide from './MercadoPagoGuide';
 import { FeaturedPromoManager } from './FeaturedPromoManager';
-import { getErrorMessage } from '../services/api';
 import ChromeMemorySaverGuide from './ChromeMemorySaverGuide';
 import { KNOWN_CITIES } from '../utils/locationService';
+
+export type RestaurantSettingsSection =
+    | 'delivery'
+    | 'hours'
+    | 'preorder'
+    | 'payments'
+    | 'appearance'
+    | 'featured_promo'
+    | 'kilo'
+    | 'loyalty'
+    | 'mensalistas'
+    | 'system';
+
+const SECTION_TABS: Array<{
+    id: RestaurantSettingsSection;
+    label: string;
+    title: string;
+    nature: string;
+}> = [
+    {
+        id: 'delivery',
+        label: 'Entregas & Frete',
+        title: 'Entregas, Taxa de Frete e Cidade de Atendimento',
+        nature: 'Configure quanto é cobrado na entrega, pause entregas deixando apenas retirada no balcão e defina em qual cidade sua loja aparece para os clientes.',
+    },
+    {
+        id: 'hours',
+        label: 'Horários & Marmitas',
+        title: 'Horários de Funcionamento e Janela de Marmitas',
+        nature: 'Determine em quais dias e turnos a loja abre automaticamente no cardápio digital e o horário específico de exibição para marmitas.',
+    },
+    {
+        id: 'preorder',
+        label: 'Encomendas Programadas',
+        title: 'Modo Encomenda Programada',
+        nature: 'Habilite o recebimento antecipado de pedidos ao longo da semana para entregas agendadas em dia e horário específicos.',
+    },
+    {
+        id: 'payments',
+        label: 'Pagamentos & Pix',
+        title: 'Pagamentos Online (Mercado Pago / Asaas) e Chave Pix',
+        nature: 'Configure o recebimento automático por Pix e Cartão Online no checkout do cliente, além da chave Pix manual exibida no atendimento.',
+    },
+    {
+        id: 'appearance',
+        label: 'Capa & Vitrine',
+        title: 'Foto de Capa e Informação Especial do Cardápio',
+        nature: 'Personalize a imagem principal da loja e o aviso em destaque exibido logo abaixo do nome no cardápio digital.',
+    },
+    {
+        id: 'featured_promo',
+        label: 'Promoções em Destaque',
+        title: 'Promoções e Ofertas em Destaque',
+        nature: 'Crie pacotes e ofertas especiais com preço fixo que aparecem em posição de destaque no topo do cardápio digital.',
+    },
+    {
+        id: 'kilo',
+        label: 'Comida por Kilo',
+        title: 'Venda por Peso / Comida por Kilo',
+        nature: 'Ative o cálculo automático por balança nos lançamentos de balcão e mesa informando o valor cobrado por quilograma.',
+    },
+    {
+        id: 'loyalty',
+        label: 'Clube de Fidelidade',
+        title: 'Clube de Fidelidade e Pontuação',
+        nature: 'Configure regras de acúmulo de pontos a cada real gasto e o prêmio liberado quando o cliente atingir a meta definida.',
+    },
+    {
+        id: 'mensalistas',
+        label: 'Mensalistas',
+        title: 'Módulo e Carteira de Clientes Mensalistas',
+        nature: 'Ative o módulo de mensalistas na operação e gerencie cadastros, limites, consumo mensal e recebimentos periódicos.',
+    },
+    {
+        id: 'system',
+        label: 'Alertas & Sistema',
+        title: 'Alertas Sonoros, Desempenho do Navegador e Impressoras',
+        nature: 'Configure avisos sonoros de novos pedidos nesta máquina, dicas de desempenho no Chrome e atalho rápido para as impressoras.',
+    },
+];
 
 const NotificationSettings: React.FC = () => {
     const { addToast } = useNotification();
     const { playNotification, initAudioContext } = useSound();
     const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-    const [permissionStatus, setPermissionStatus] = useState(Notification.permission);
+    const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>(
+        typeof Notification !== 'undefined' ? Notification.permission : 'default'
+    );
 
     useEffect(() => {
         const savedPref = localStorage.getItem('guarafood-notifications-enabled') === 'true';
@@ -34,31 +111,28 @@ const NotificationSettings: React.FC = () => {
     const handleToggleNotifications = async () => {
         initAudioContext();
         if (!notificationsEnabled) {
-            // Se já está garantido, apenas ativa
             if (permissionStatus === 'granted') {
                 setNotificationsEnabled(true);
                 localStorage.setItem('guarafood-notifications-enabled', 'true');
                 addToast({ message: 'Alertas sonoros ativados!', type: 'success' });
                 playNotification();
             } else {
-                // Se não está negado, tenta pedir permissão para notificações visuais também
                 if (permissionStatus !== 'denied' && typeof Notification !== 'undefined') {
                     try {
                         const result = await Notification.requestPermission();
                         setPermissionStatus(result);
                     } catch (e) {
-                        console.error("Erro ao pedir permissão de notificação", e);
+                        console.error('Erro ao pedir permissão de notificação', e);
                     }
                 }
-                
-                // Ativa o alerta sonoro de qualquer forma (pois som via Web Audio não depende da permissão de notificação)
+
                 setNotificationsEnabled(true);
                 localStorage.setItem('guarafood-notifications-enabled', 'true');
-                
+
                 if (permissionStatus === 'denied') {
-                    addToast({ 
-                        message: 'Alerta sonoro ativado! (Notificações visuais bloqueadas no navegador)', 
-                        type: 'warning' 
+                    addToast({
+                        message: 'Alerta sonoro ativado! (Notificações visuais bloqueadas no navegador)',
+                        type: 'warning',
                     });
                 } else {
                     addToast({ message: 'Alertas sonoros ativados!', type: 'success' });
@@ -70,28 +144,39 @@ const NotificationSettings: React.FC = () => {
             localStorage.setItem('guarafood-notifications-enabled', 'false');
         }
     };
-    
+
     return (
-        <div className="mb-8">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Alertas Sonoros</h3>
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-base font-semibold text-slate-900 mb-3">Alertas Sonoros</h3>
             <div className="space-y-3">
-                <div className="flex items-center justify-between p-4 border rounded-xl bg-orange-50 border-orange-100 shadow-sm">
+                <div className="flex items-center justify-between p-4 border rounded-xl bg-orange-50/70 border-orange-200">
                     <div>
-                        <span className="font-bold block">Tocar Campainha</span>
-                        <span className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Status: {permissionStatus === 'granted' ? 'Ativo' : 'Pendente'}</span>
+                        <span className="font-semibold text-slate-900 block text-sm">Tocar Campainha em Novos Pedidos</span>
+                        <span className="text-xs text-slate-500">
+                            Permissão do navegador: {permissionStatus === 'granted' ? 'Ativa' : permissionStatus === 'denied' ? 'Bloqueada (som ativo)' : 'Pendente'}
+                        </span>
                     </div>
                     <label className="flex items-center cursor-pointer">
                         <div className="relative">
-                            <input type="checkbox" className="sr-only peer" checked={notificationsEnabled} onChange={handleToggleNotifications} />
-                            <div className="w-14 h-7 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-1 after:left-[4px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600 shadow-inner"></div>
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={notificationsEnabled}
+                                onChange={handleToggleNotifications}
+                            />
+                            <div className="w-12 h-6 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600" />
                         </div>
                     </label>
                 </div>
-                
+
                 {notificationsEnabled && (
-                    <button 
-                        onClick={() => { initAudioContext(); playNotification(); }}
-                        className="w-full py-2 text-[10px] font-black uppercase bg-white border border-orange-200 text-orange-600 rounded-lg hover:bg-orange-50 transition-all"
+                    <button
+                        type="button"
+                        onClick={() => {
+                            initAudioContext();
+                            playNotification();
+                        }}
+                        className="w-full py-2.5 text-xs font-semibold bg-white border border-orange-200 text-orange-700 rounded-lg hover:bg-orange-50 transition-colors cursor-pointer"
                     >
                         Testar Som da Campainha
                     </button>
@@ -101,10 +186,18 @@ const NotificationSettings: React.FC = () => {
     );
 };
 
-const BannerSettings: React.FC<{ restaurantId: number, currentBanner: string | undefined, onUpdate: (url: string) => void }> = ({ restaurantId, currentBanner, onUpdate }) => {
+const BannerSettings: React.FC<{
+    restaurantId: number;
+    currentBanner: string | undefined;
+    onUpdate: (url: string) => void;
+}> = ({ restaurantId, currentBanner, onUpdate }) => {
     const { addToast } = useNotification();
     const [isUploading, setIsUploading] = useState(false);
     const [preview, setPreview] = useState(currentBanner || '');
+
+    useEffect(() => {
+        setPreview(currentBanner || '');
+    }, [currentBanner]);
 
     const compressImage = async (file: File): Promise<File> => {
         return new Promise((resolve, reject) => {
@@ -115,10 +208,10 @@ const BannerSettings: React.FC<{ restaurantId: number, currentBanner: string | u
                 const ctx = canvas.getContext('2d');
                 if (!ctx) {
                     URL.revokeObjectURL(img.src);
-                    reject(new Error("Não foi possível processar a imagem."));
+                    reject(new Error('Não foi possível processar a imagem.'));
                     return;
                 }
-                const MAX_WIDTH = 1200; 
+                const MAX_WIDTH = 1200;
                 const MAX_HEIGHT = 600;
                 let width = img.width;
                 let height = img.height;
@@ -136,15 +229,19 @@ const BannerSettings: React.FC<{ restaurantId: number, currentBanner: string | u
                 canvas.width = width;
                 canvas.height = height;
                 ctx.drawImage(img, 0, 0, width, height);
-                canvas.toBlob((blob) => {
-                    URL.revokeObjectURL(img.src);
-                    if (blob) {
-                        const compressedFile = new File([blob], "banner.jpg", { type: 'image/jpeg' });
-                        resolve(compressedFile);
-                    } else {
-                        reject(new Error("Falha na compressão."));
-                    }
-                }, 'image/jpeg', 0.7); 
+                canvas.toBlob(
+                    (blob) => {
+                        URL.revokeObjectURL(img.src);
+                        if (blob) {
+                            const compressedFile = new File([blob], 'banner.jpg', { type: 'image/jpeg' });
+                            resolve(compressedFile);
+                        } else {
+                            reject(new Error('Falha na compressão.'));
+                        }
+                    },
+                    'image/jpeg',
+                    0.7
+                );
             };
         });
     };
@@ -164,9 +261,7 @@ const BannerSettings: React.FC<{ restaurantId: number, currentBanner: string | u
 
                 if (uploadError) throw uploadError;
 
-                const { data } = supabase.storage
-                    .from('product-images')
-                    .getPublicUrl(filePath);
+                const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
 
                 setPreview(data.publicUrl);
                 onUpdate(data.publicUrl);
@@ -181,38 +276,40 @@ const BannerSettings: React.FC<{ restaurantId: number, currentBanner: string | u
     };
 
     return (
-        <div className="mb-8">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Capa do Cardápio</h3>
-            <div className="p-4 border rounded-xl bg-gray-50 border-gray-200 shadow-sm">
-                <div className="relative h-32 w-full bg-gray-200 rounded-lg overflow-hidden mb-4">
-                    {preview ? (
-                        <img src={preview} alt="Banner Preview" className="w-full h-full object-cover" />
-                    ) : (
-                        <div className="flex items-center justify-center h-full text-gray-400 text-xs font-bold uppercase">Sem imagem personalizada</div>
-                    )}
-                    {isUploading && (
-                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
-                        </div>
-                    )}
-                </div>
-                <label className="block">
-                    <span className="sr-only">Escolher foto de capa</span>
-                    <input 
-                        type="file" 
-                        accept="image/*" 
-                        onChange={handleFileChange}
-                        disabled={isUploading}
-                        className="block w-full text-sm text-gray-500
-                            file:mr-4 file:py-2 file:px-4
-                            file:rounded-full file:border-0
-                            file:text-sm file:font-semibold
-                            file:bg-orange-50 file:text-orange-700
-                            hover:file:bg-orange-100 cursor-pointer disabled:opacity-50"
-                    />
-                </label>
-                <p className="text-[10px] text-gray-500 mt-2 font-bold uppercase">Recomendado: 1200x600px. Deixe em branco para usar o padrão da categoria.</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-base font-semibold text-slate-900 mb-1">Capa do Cardápio</h3>
+            <p className="text-xs text-slate-500 mb-4">
+                Recomendado: 1200x600px. Deixe sem imagem para usar o padrão da categoria.
+            </p>
+            <div className="relative h-44 w-full bg-slate-100 rounded-lg overflow-hidden mb-4 border border-slate-200">
+                {preview ? (
+                    <img src={preview} alt="Prévia da capa" className="w-full h-full object-cover" />
+                ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400 text-xs font-medium">
+                        Sem imagem de capa personalizada
+                    </div>
+                )}
+                {isUploading && (
+                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+                    </div>
+                )}
             </div>
+            <label className="block">
+                <span className="sr-only">Escolher foto de capa</span>
+                <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange}
+                    disabled={isUploading}
+                    className="block w-full text-sm text-slate-600
+                        file:mr-4 file:py-2 file:px-4
+                        file:rounded-lg file:border file:border-orange-200
+                        file:text-xs file:font-semibold
+                        file:bg-orange-50 file:text-orange-700
+                        hover:file:bg-orange-100 cursor-pointer disabled:opacity-50"
+                />
+            </label>
         </div>
     );
 };
@@ -236,56 +333,114 @@ const LoyaltyProgramSettings: React.FC<{
         pointsPerReal: 1,
         rewardThreshold: 100,
         rewardType: 'FIXED_DISCOUNT',
-        rewardValue: 10
+        rewardValue: 10,
     };
 
     return (
-        <div className="border-t pt-8">
-            <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest text-indigo-600 flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
-                </svg>
-                Clube de Fidelidade
-            </h3>
-            
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-base font-semibold text-slate-900 mb-1">Clube de Fidelidade</h3>
+            <p className="text-xs text-slate-500 mb-4">
+                Recompense clientes frequentes com pontos convertidos em desconto ou item grátis.
+            </p>
+
             <div className="space-y-4">
-                <label className="flex items-center gap-3 p-4 bg-indigo-50 border border-indigo-100 rounded-xl cursor-pointer hover:bg-indigo-100 transition-colors">
-                    <div className="relative">
-                        <input type="checkbox" className="sr-only peer" checked={config.active} onChange={e => onChange({ ...config, active: e.target.checked })} />
-                        <div className="w-11 h-6 bg-indigo-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                    </div>
+                <label className="flex items-center justify-between gap-3 p-4 bg-indigo-50/70 border border-indigo-200 rounded-xl cursor-pointer hover:bg-indigo-50 transition-colors">
                     <div>
-                        <span className="font-bold text-indigo-900 block">Ativar Clube de Pontos</span>
-                        <span className="text-xs text-indigo-700">Recompense clientes que compram frequentemente com você.</span>
+                        <span className="font-semibold text-indigo-950 block text-sm">Ativar Clube de Pontos</span>
+                        <span className="text-xs text-indigo-700">
+                            Clientes acumulam pontos automaticamente a cada pedido concluído.
+                        </span>
+                    </div>
+                    <div className="relative shrink-0">
+                        <input
+                            type="checkbox"
+                            className="sr-only peer"
+                            checked={config.active}
+                            onChange={(e) => onChange({ ...config, active: e.target.checked })}
+                        />
+                        <div className="w-11 h-6 bg-indigo-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
                     </div>
                 </label>
 
                 {config.active && (
-                    <div className="p-4 bg-white border border-indigo-100 rounded-xl space-y-4 animate-in fade-in slide-in-from-top-2">
-                        <div className="grid grid-cols-2 gap-4">
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1 ml-1">Pontos por cada 1 Real</label>
-                                <input type="number" value={config.pointsPerReal} onChange={e => onChange({ ...config, pointsPerReal: parseFloat(e.target.value) || 0 })} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-500" />
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Pontos por cada R$ 1,00 gasto
+                                </label>
+                                <input
+                                    type="number"
+                                    value={config.pointsPerReal}
+                                    onChange={(e) =>
+                                        onChange({ ...config, pointsPerReal: parseFloat(e.target.value) || 0 })
+                                    }
+                                    className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                                />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1 ml-1">Pontos para Recompensa</label>
-                                <input type="number" value={config.rewardThreshold} onChange={e => onChange({ ...config, rewardThreshold: parseInt(e.target.value) || 0 })} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-500" />
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Pontos necessários para resgate
+                                </label>
+                                <input
+                                    type="number"
+                                    value={config.rewardThreshold}
+                                    onChange={(e) =>
+                                        onChange({ ...config, rewardThreshold: parseInt(e.target.value, 10) || 0 })
+                                    }
+                                    className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                                />
                             </div>
                         </div>
 
-                        <div className="border-t border-indigo-50 pt-4">
-                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2 ml-1">Tipo de Recompensa</label>
+                        <div className="pt-2 border-t border-slate-200">
+                            <label className="block text-xs font-semibold text-slate-700 mb-2">
+                                Tipo de Recompensa
+                            </label>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                                <label className={`p-3 border rounded-xl cursor-pointer text-sm font-bold text-center transition-colors ${config.rewardType === 'FIXED_DISCOUNT' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-50 text-gray-600 hover:bg-gray-100'}`}>
-                                    <input type="radio" className="hidden" checked={config.rewardType === 'FIXED_DISCOUNT'} onChange={() => onChange({ ...config, rewardType: 'FIXED_DISCOUNT' })} />
+                                <label
+                                    className={`p-3 border rounded-lg cursor-pointer text-xs font-semibold text-center transition-colors ${
+                                        config.rewardType === 'FIXED_DISCOUNT'
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="hidden"
+                                        checked={config.rewardType === 'FIXED_DISCOUNT'}
+                                        onChange={() => onChange({ ...config, rewardType: 'FIXED_DISCOUNT' })}
+                                    />
                                     Desconto Fixo (R$)
                                 </label>
-                                <label className={`p-3 border rounded-xl cursor-pointer text-sm font-bold text-center transition-colors ${config.rewardType === 'PERCENTAGE_DISCOUNT' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-50 text-gray-600 hover:bg-gray-100'}`}>
-                                    <input type="radio" className="hidden" checked={config.rewardType === 'PERCENTAGE_DISCOUNT'} onChange={() => onChange({ ...config, rewardType: 'PERCENTAGE_DISCOUNT' })} />
+                                <label
+                                    className={`p-3 border rounded-lg cursor-pointer text-xs font-semibold text-center transition-colors ${
+                                        config.rewardType === 'PERCENTAGE_DISCOUNT'
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="hidden"
+                                        checked={config.rewardType === 'PERCENTAGE_DISCOUNT'}
+                                        onChange={() => onChange({ ...config, rewardType: 'PERCENTAGE_DISCOUNT' })}
+                                    />
                                     % de Desconto
                                 </label>
-                                <label className={`p-3 border rounded-xl cursor-pointer text-sm font-bold text-center transition-colors ${config.rewardType === 'FREE_ITEM' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-50 text-gray-600 hover:bg-gray-100'}`}>
-                                    <input type="radio" className="hidden" checked={config.rewardType === 'FREE_ITEM'} onChange={() => onChange({ ...config, rewardType: 'FREE_ITEM' })} />
+                                <label
+                                    className={`p-3 border rounded-lg cursor-pointer text-xs font-semibold text-center transition-colors ${
+                                        config.rewardType === 'FREE_ITEM'
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="hidden"
+                                        checked={config.rewardType === 'FREE_ITEM'}
+                                        onChange={() => onChange({ ...config, rewardType: 'FREE_ITEM' })}
+                                    />
                                     Prêmio Físico
                                 </label>
                             </div>
@@ -293,26 +448,57 @@ const LoyaltyProgramSettings: React.FC<{
 
                         {config.rewardType !== 'FREE_ITEM' ? (
                             <div>
-                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1 ml-1">Valor do Desconto</label>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Valor do Desconto
+                                </label>
                                 <div className="relative">
-                                    {config.rewardType === 'FIXED_DISCOUNT' && <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">R$</span>}
-                                    <input type="number" step="0.01" value={config.rewardValue} onChange={e => onChange({ ...config, rewardValue: parseFloat(e.target.value) || 0 })} className={`w-full p-3 ${config.rewardType === 'FIXED_DISCOUNT' ? 'pl-12' : ''} border rounded-xl font-mono text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-500`} />
-                                    {config.rewardType === 'PERCENTAGE_DISCOUNT' && <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">%</span>}
+                                    {config.rewardType === 'FIXED_DISCOUNT' && (
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-semibold text-slate-400 text-sm">
+                                            R$
+                                        </span>
+                                    )}
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        value={config.rewardValue}
+                                        onChange={(e) =>
+                                            onChange({ ...config, rewardValue: parseFloat(e.target.value) || 0 })
+                                        }
+                                        className={`w-full p-2.5 ${
+                                            config.rewardType === 'FIXED_DISCOUNT' ? 'pl-10' : ''
+                                        } border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none`}
+                                    />
+                                    {config.rewardType === 'PERCENTAGE_DISCOUNT' && (
+                                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 font-semibold text-slate-400 text-sm">
+                                            %
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         ) : (
                             <div>
-                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1 ml-1">Item de Recompensa</label>
-                                <input type="text" placeholder="Ex: 1 Refrigerante 2L / 1 X-Tudo" value={config.rewardItemName || ''} onChange={e => onChange({ ...config, rewardItemName: e.target.value })} className="w-full p-3 border rounded-xl text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-500" />
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Item de Recompensa
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Ex: 1 Refrigerante 2L / 1 X-Tudo"
+                                    value={config.rewardItemName || ''}
+                                    onChange={(e) => onChange({ ...config, rewardItemName: e.target.value })}
+                                    className="w-full p-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                                />
                             </div>
                         )}
-                        
-                        <div className="bg-indigo-50 rounded-lg p-3 text-xs text-indigo-800">
-                            <strong>Resumo:</strong> A cada R$ 1,00 gasto o cliente ganha {config.pointsPerReal} ponto(s). Ao acumular {config.rewardThreshold} pontos, ele recebe {
-                                config.rewardType === 'FIXED_DISCOUNT' ? `R$ ${config.rewardValue.toFixed(2)} de desconto` :
-                                config.rewardType === 'PERCENTAGE_DISCOUNT' ? `${config.rewardValue}% de desconto` :
-                                `o item "${config.rewardItemName || 'a definir'}" gratuitamente`
-                            } na próxima compra.
+
+                        <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-xs text-indigo-900">
+                            <strong>Resumo:</strong> A cada R$ 1,00 gasto o cliente ganha {config.pointsPerReal} ponto(s). Ao acumular{' '}
+                            {config.rewardThreshold} pontos, ele recebe{' '}
+                            {config.rewardType === 'FIXED_DISCOUNT'
+                                ? `R$ ${config.rewardValue.toFixed(2)} de desconto`
+                                : config.rewardType === 'PERCENTAGE_DISCOUNT'
+                                ? `${config.rewardValue}% de desconto`
+                                : `o item "${config.rewardItemName || 'a definir'}" gratuitamente`}{' '}
+                            na próxima compra.
                         </div>
                     </div>
                 )}
@@ -321,13 +507,27 @@ const LoyaltyProgramSettings: React.FC<{
     );
 };
 
-const RestaurantSettings: React.FC<{ 
-    restaurantIdOverride?: number; 
+interface RestaurantSettingsProps {
+    restaurantIdOverride?: number;
+    controlledSection?: RestaurantSettingsSection;
     onBack?: () => void;
     onNavigateToPrinters?: () => void;
-}> = ({ restaurantIdOverride, onBack, onNavigateToPrinters }) => {
+    onRestaurantUpdated?: (updated: Restaurant) => void;
+}
+
+const RestaurantSettings: React.FC<RestaurantSettingsProps> = ({
+    restaurantIdOverride,
+    controlledSection,
+    onBack,
+    onNavigateToPrinters,
+    onRestaurantUpdated,
+}) => {
     const { currentUser } = useAuth();
-    const { addToast, confirm } = useNotification();
+    const { addToast } = useNotification();
+    const [internalSection, setInternalSection] = useState<RestaurantSettingsSection>('delivery');
+    const activeSection = controlledSection || internalSection;
+    const isControlled = Boolean(controlledSection);
+
     const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
     const [city, setCity] = useState('Guaranésia');
     const [informacaoEspecial, setInformacaoEspecial] = useState('');
@@ -351,8 +551,7 @@ const RestaurantSettings: React.FC<{
     const [operatingHours, setOperatingHours] = useState<OperatingHours[]>(getDefaultOperatingHours());
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
-    const [testOrder, setTestOrder] = useState<Order | null>(null);
-    const testPrintRef = useRef<HTMLDivElement>(null);
+    const [isSavingFeeQuick, setIsSavingFeeQuick] = useState(false);
 
     const restaurantId = restaurantIdOverride || currentUser?.restaurantId;
 
@@ -364,13 +563,12 @@ const RestaurantSettings: React.FC<{
         }
         try {
             setIsLoading(true);
-            
-            // Promise.race timeout for premium offline resiliency
+
             const data = await Promise.race([
                 fetchRestaurantByIdSecure(restaurantId),
-                new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Fetch timeout')), 3500))
-            ]).catch(err => {
-                console.warn("[GuaraFood Offline Mode] Settings fetch timed out or failed. Pulling from local cache.", err);
+                new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Fetch timeout')), 3500)),
+            ]).catch((err) => {
+                console.warn('[GuaraFood Offline Mode] Settings fetch timed out or failed. Pulling from local cache.', err);
                 const cachedRestaurant = localStorage.getItem('guarafood-cached-restaurant');
                 return cachedRestaurant ? JSON.parse(cachedRestaurant) : null;
             });
@@ -387,9 +585,11 @@ const RestaurantSettings: React.FC<{
                 setMercadoPagoToken(data.mercado_pago_credentials?.accessToken || '');
                 setAsaasApiKey(data.asaas_credentials?.apiKey || '');
                 setSelectedPaymentGateway(data.selectedPaymentGateway || 'mercadopago');
-                setPaymentGateways(Array.isArray(data.paymentGateways) && data.paymentGateways.length > 0
-                    ? data.paymentGateways
-                    : ['Pix', 'Cartão de Crédito', 'Cartão de Débito', 'Cartão Alelo (Voucher)', 'Dinheiro']);
+                setPaymentGateways(
+                    Array.isArray(data.paymentGateways) && data.paymentGateways.length > 0
+                        ? data.paymentGateways
+                        : ['Pix', 'Cartão de Crédito', 'Cartão de Débito', 'Cartão Alelo (Voucher)', 'Dinheiro']
+                );
                 setManualPixKey(data.manualPixKey || '');
                 setBannerImageUrl(data.bannerImageUrl || '');
                 setHasMensalistas(data.hasMensalistas || false);
@@ -398,24 +598,25 @@ const RestaurantSettings: React.FC<{
                 setDeliveryFee(data.deliveryFee != null ? Number(data.deliveryFee) : 0);
                 setDisableDelivery(data.disableDelivery || false);
                 setOperatingHours(data.operatingHours || getDefaultOperatingHours());
-                
-                // Força o estado da impressora a partir do banco e sincroniza LocalStorage
+
                 const savedWidth = data.printerWidth || 80;
                 setPrinterWidth(savedWidth);
                 localStorage.setItem('guarafood-printer-width', savedWidth.toString());
             }
-        } catch (err) { 
-            console.error(err); 
+        } catch (err) {
+            console.error(err);
             addToast({ message: 'Erro ao carregar dados. Usando dados locais.', type: 'warning' });
-        } finally { 
-            setIsLoading(false); 
+        } finally {
+            setIsLoading(false);
         }
     }, [restaurantId, addToast]);
 
-    useEffect(() => { loadData(); }, [loadData]);
-    
-    const handleOperatingHoursChange = (dayIndex: number, field: any, value: any) => {
-        setOperatingHours(prev => {
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    const handleOperatingHoursChange = (dayIndex: number, field: keyof OperatingHours, value: any) => {
+        setOperatingHours((prev) => {
             const newHours = [...prev];
             newHours[dayIndex] = { ...newHours[dayIndex], [field]: value };
             return newHours;
@@ -428,41 +629,45 @@ const RestaurantSettings: React.FC<{
         setIsSaving(true);
         const cleanMpToken = (mercadoPagoToken || '').trim().replace(/^(pp_usr|p_usr|app_usr)-/i, 'APP_USR-');
         try {
-            await updateRestaurant(restaurantId, {
-                city: city,
+            const payload = {
+                city,
                 informacao_especial: informacaoEspecial.trim(),
-                hasPreorderMode: hasPreorderMode,
+                hasPreorderMode,
                 preorderDeliveryDay: preorderDeliveryDay.trim(),
                 preorderDeliveryTime: preorderDeliveryTime.trim(),
                 preorderCutoffInfo: preorderCutoffInfo.trim(),
                 mercado_pago_credentials: { accessToken: cleanMpToken },
                 asaas_credentials: { apiKey: (asaasApiKey || '').trim() },
-                selectedPaymentGateway: selectedPaymentGateway,
-                paymentGateways: paymentGateways,
-                operatingHours: operatingHours,
+                selectedPaymentGateway,
+                paymentGateways,
+                operatingHours,
                 marmitaStartTime: restaurant.marmitaStartTime,
                 marmitaEndTime: restaurant.marmitaEndTime,
-                manualPixKey: manualPixKey,
-                printerWidth: printerWidth,
-                bannerImageUrl: bannerImageUrl,
-                hasMensalistas: hasMensalistas,
-                hasKiloService: hasKiloService,
-                pricePerKilo: pricePerKilo,
+                manualPixKey,
+                printerWidth,
+                bannerImageUrl,
+                hasMensalistas,
+                hasKiloService,
+                pricePerKilo,
                 deliveryFee: Number(deliveryFee) || 0,
-                disableDelivery: disableDelivery
-            });
+                disableDelivery,
+                loyaltyProgram: restaurant.loyaltyProgram,
+            };
+            await updateRestaurant(restaurantId, payload);
+            const updatedRestaurant: Restaurant = { ...restaurant, ...payload };
+            setRestaurant(updatedRestaurant);
+            onRestaurantUpdated?.(updatedRestaurant);
+            localStorage.setItem('guarafood-cached-restaurant', JSON.stringify(updatedRestaurant));
             localStorage.setItem('guarafood-printer-width', printerWidth.toString());
             window.dispatchEvent(new CustomEvent('guarafood:print-station-changed'));
             addToast({ message: 'Configurações salvas e sincronizadas!', type: 'success' });
         } catch (err: any) {
-            console.error("Save Error:", err);
+            console.error('Save Error:', err);
             addToast({ message: `Erro ao salvar: ${getErrorMessage(err)}`, type: 'error' });
         } finally {
             setIsSaving(false);
         }
     };
-
-    const [isSavingFeeQuick, setIsSavingFeeQuick] = useState(false);
 
     const handleSaveDeliveryFeeQuick = async () => {
         if (!restaurantId) return;
@@ -471,588 +676,720 @@ const RestaurantSettings: React.FC<{
             const fee = Number(deliveryFee) || 0;
             await updateRestaurant(restaurantId, {
                 deliveryFee: fee,
-                disableDelivery: disableDelivery
+                disableDelivery,
             });
             if (restaurant) {
                 const updated = { ...restaurant, deliveryFee: fee, disableDelivery };
                 setRestaurant(updated);
+                onRestaurantUpdated?.(updated);
                 localStorage.setItem('guarafood-cached-restaurant', JSON.stringify(updated));
             }
-            addToast({ 
-                message: `Taxa de entrega salva com sucesso (${fee === 0 ? 'Grátis' : `R$ ${fee.toFixed(2)}`})!`, 
-                type: 'success' 
+            addToast({
+                message: `Taxa de entrega salva com sucesso (${fee === 0 ? 'Grátis' : `R$ ${fee.toFixed(2)}`})!`,
+                type: 'success',
             });
         } catch (err: any) {
-            console.error("Save Fee Error:", err);
+            console.error('Save Fee Error:', err);
             addToast({ message: `Erro ao salvar taxa de entrega: ${getErrorMessage(err)}`, type: 'error' });
         } finally {
             setIsSavingFeeQuick(false);
         }
     };
-    
-    const handleCleanupTableOrders = async () => {
-        if (!restaurantId) return;
-        
-        const confirmed = await confirm({
-            title: 'Limpar Pedidos de Mesa',
-            message: 'Tem certeza que deseja apagar TODOS os pedidos de mesa feitos HOJE? Essa ação não pode ser desfeita e removerá os dados do financeiro e histórico.',
-            confirmText: 'Sim, Limpar',
-            cancelText: 'Cancelar'
-        });
 
-        if (confirmed) {
-            setIsSaving(true);
-            try {
-                await clearTodayTableOrders(restaurantId);
-                addToast({ message: 'Pedidos de mesa de hoje foram removidos com sucesso.', type: 'success' });
-            } catch (err: any) {
-                console.error("Cleanup Error:", err);
-                addToast({ message: `Erro ao limpar pedidos: ${getErrorMessage(err)}`, type: 'error' });
-            } finally {
-                setIsSaving(false);
-            }
-        }
-    };
-    
-    const handleTestPrint = async (width: number) => {
-        if (!restaurant) return;
-        const dummyOrder: Order = {
-            id: 'TESTE-01', timestamp: new Date().toISOString(), status: 'Novo Pedido',
-            customerName: 'Teste Layout', customerPhone: '(35) 99999-9999',
-            items: [{ 
-                id: '1', name: 'Pastel Especial', price: 15.00, basePrice: 15.00, quantity: 2, imageUrl: '', description: '',
-                selectedOptions: [{ groupTitle: 'Massa', optionName: 'Integral', price: 0 }],
-                selectedAddons: [], notes: 'Bem assado e crocante'
-            }],
-            totalPrice: 30.00, subtotal: 30.00, deliveryFee: 0.00,
-            restaurantId: restaurant.id, restaurantName: restaurant.name, restaurantAddress: restaurant.address, restaurantPhone: restaurant.phone,
-            paymentMethod: 'Dinheiro',
-        };
-        
-        setTestOrder(dummyOrder);
-        
-        setTimeout(async () => {
-            if (testPrintRef.current) {
-                await printThermalElement(testPrintRef.current, printerWidth);
-            } else {
-                window.focus();
-                window.print();
-            }
-            setTestOrder(null);
-        }, 300);
-    };
+    if (isLoading) {
+        return (
+            <div className="p-8 flex justify-center">
+                <Spinner message="Carregando configurações da loja..." />
+            </div>
+        );
+    }
 
-    if (isLoading) return <div className="p-8 flex justify-center"><Spinner message="Carregando painel de ajustes..." /></div>;
     if (!restaurant) return null;
 
-    return (
-        <main className="p-4 max-w-2xl mx-auto space-y-6 pb-32">
-            {onBack && (
-                <button onClick={onBack} className="mb-4 flex items-center text-gray-500 hover:text-gray-800 font-bold text-sm bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-xl transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 mr-2"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
-                    Voltar para Administração
-                </button>
-            )}
-            
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6">
-                <h2 className="text-xl font-black text-gray-800 border-b pb-4 mb-6 uppercase tracking-widest">Painel de Configuração</h2>
-                
-                <NotificationSettings />
+    const currentSectionMeta = SECTION_TABS.find((t) => t.id === activeSection) || SECTION_TABS[0];
+    const showUnifiedSaveBar = activeSection !== 'featured_promo' && activeSection !== 'system';
 
-
-                {/* --- CONFIGURAÇÃO DE ENTREGAS E TAXA DE FRETE (PRIORIDADE ALTA) --- */}
-                <div className="mb-10 bg-gradient-to-r from-orange-50/90 via-white to-amber-50/70 p-6 rounded-2xl border-2 border-orange-300 shadow-sm space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-orange-200/60 pb-3">
-                        <div className="flex items-center gap-2.5">
-                            <span className="text-3xl">🛵</span>
-                            <div>
-                                <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">
-                                    Entregas e Taxa de Frete
-                                </h3>
-                                <p className="text-xs text-gray-600 font-medium">
-                                    Defina o valor fixo cobrado por entrega aos seus clientes ou ofereça frete grátis.
-                                </p>
-                            </div>
-                        </div>
-                        <span className="text-xs font-black px-3.5 py-1.5 rounded-full border self-start sm:self-auto bg-white text-orange-700 border-orange-300 shadow-2xs">
-                            {deliveryFee === 0 ? '🎁 Frete Grátis Ativo' : `R$ ${deliveryFee.toFixed(2)} por entrega`}
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center pt-1">
-                        <div>
-                            <label className="block text-[11px] font-black text-gray-700 uppercase tracking-wider mb-1.5">
-                                Valor Cobrado por Entrega (R$)
-                            </label>
-                            <div className="relative">
-                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 font-black text-base">R$</span>
-                                <input 
-                                    type="number" 
-                                    step="0.50" 
-                                    min="0"
-                                    value={deliveryFee} 
-                                    onChange={e => setDeliveryFee(Math.max(0, parseFloat(e.target.value) || 0))} 
-                                    placeholder="0.00" 
-                                    className="w-full p-3.5 pl-11 border-2 border-orange-300 rounded-xl focus:ring-2 focus:ring-orange-500 bg-white font-mono text-xl font-black text-gray-900 shadow-inner outline-none" 
-                                />
-                            </div>
-                        </div>
-
-                        {/* Botões de Atalho */}
-                        <div>
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">Valores rápidos:</span>
-                            <div className="flex flex-wrap gap-1.5">
-                                {[0, 3, 5, 6, 7, 8, 10, 12].map(val => (
-                                    <button
-                                        key={val}
-                                        type="button"
-                                        onClick={() => setDeliveryFee(val)}
-                                        className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                                            deliveryFee === val 
-                                                ? 'bg-orange-600 text-white border-orange-600 shadow-xs' 
-                                                : 'bg-white text-gray-700 border-gray-200 hover:bg-orange-50 hover:border-orange-200'
-                                        }`}
-                                    >
-                                        {val === 0 ? 'Grátis (0)' : `R$ ${val},00`}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Desativar Entregas (Apenas Retirada) */}
-                    <label className="flex items-center justify-between cursor-pointer p-3.5 bg-white rounded-xl border border-orange-200 hover:bg-orange-50/40 transition-colors">
-                        <div>
-                            <span className="font-bold text-gray-800 block text-xs">Desativar Entregas (Apenas Retirada no Balcão)</span>
-                            <span className="text-[11px] text-gray-500">Clientes só poderão fazer pedidos para retirar no local (chuva, falta de entregador).</span>
-                        </div>
-                        <div className="relative">
-                            <input type="checkbox" className="sr-only peer" checked={disableDelivery} onChange={e => setDisableDelivery(e.target.checked)} />
-                            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
-                        </div>
-                    </label>
-
-                    {/* Botão de Salvar Imediato do Frete */}
-                    <div className="flex justify-end pt-1">
-                        <button
-                            type="button"
-                            onClick={handleSaveDeliveryFeeQuick}
-                            disabled={isSavingFeeQuick}
-                            className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-300 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-95 flex items-center gap-2 cursor-pointer"
-                        >
-                            {isSavingFeeQuick ? 'Salvando Frete...' : '✓ Salvar Taxa de Frete Agora'}
-                        </button>
-                    </div>
-                </div>
-
-                <div className="mb-10 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
-                    <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Configuração de Pagamento (Pix e Cartão Online)</h3>
-                    
-                    <div className="mb-6">
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">Gateway Ativo</label>
-                        <div className="grid grid-cols-2 gap-4">
-                            <label className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${selectedPaymentGateway === 'mercadopago' ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}>
-                                <input type="radio" className="sr-only" checked={selectedPaymentGateway === 'mercadopago'} onChange={() => setSelectedPaymentGateway('mercadopago')} />
-                                <span className="font-bold text-gray-800">Mercado Pago</span>
-                            </label>
-                            <label className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${selectedPaymentGateway === 'asaas' ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}>
-                                <input type="radio" className="sr-only" checked={selectedPaymentGateway === 'asaas'} onChange={() => setSelectedPaymentGateway('asaas')} />
-                                <span className="font-bold text-gray-800">Asaas</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    {selectedPaymentGateway === 'mercadopago' ? (
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 ml-1">Token de Acesso (Mercado Pago)</label>
-                                <input type="password" value={mercadoPagoToken} onChange={e => setMercadoPagoToken(e.target.value)} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" placeholder="APP_USR-..." />
-                            </div>
-
-                            <label className="flex items-center justify-between cursor-pointer p-4 bg-blue-50/70 rounded-xl border border-blue-200 hover:bg-blue-50 transition-colors gap-4">
+    const renderSectionContent = () => {
+        switch (activeSection) {
+            case 'delivery':
+                return (
+                    <div className="space-y-6">
+                        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200">
                                 <div>
-                                    <span className="font-bold text-blue-950 block text-sm">💳 Aceitar Cartão Online (Mercado Pago Checkout Pro)</span>
-                                    <span className="text-[11px] text-blue-800 block mt-0.5 leading-snug">
-                                        O cliente é direcionado ao ambiente seguro do Mercado Pago para pagar com Crédito ou Débito e volta ao GuaraFood. O webhook confirma automaticamente igual ao Pix.
+                                    <h3 className="text-base font-semibold text-slate-900">Taxa Fixa de Entrega</h3>
+                                    <p className="text-xs text-slate-500">
+                                        Defina quanto será cobrado no delivery ou mantenha em 0 para frete grátis.
+                                    </p>
+                                </div>
+                                <span className="text-xs font-semibold text-orange-700 font-dashboard-mono">
+                                    {deliveryFee === 0 ? 'Frete grátis ativo' : `R$ ${deliveryFee.toFixed(2)} por entrega`}
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-end">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                        Valor cobrado por entrega (R$)
+                                    </label>
+                                    <div className="relative">
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-semibold text-sm">
+                                            R$
+                                        </span>
+                                        <input
+                                            type="number"
+                                            step="0.50"
+                                            min="0"
+                                            value={deliveryFee}
+                                            onChange={(e) => setDeliveryFee(Math.max(0, parseFloat(e.target.value) || 0))}
+                                            placeholder="0.00"
+                                            className="w-full p-3 pl-10 border border-slate-200 rounded-lg focus:ring-2 focus:ring-orange-500 bg-white font-dashboard-mono text-lg font-semibold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <span className="text-xs font-medium text-slate-500 block mb-1.5">Atalhos rápidos:</span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {[0, 3, 5, 6, 7, 8, 10, 12].map((val) => (
+                                            <button
+                                                key={val}
+                                                type="button"
+                                                onClick={() => setDeliveryFee(val)}
+                                                className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer font-dashboard-mono ${
+                                                    deliveryFee === val
+                                                        ? 'bg-orange-600 text-white border-orange-600'
+                                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-orange-50 hover:border-orange-200'
+                                                }`}
+                                            >
+                                                {val === 0 ? 'Grátis' : `R$ ${val}`}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <label className="flex items-center justify-between gap-4 cursor-pointer p-4 bg-slate-50 rounded-xl border border-slate-200 hover:bg-slate-100/70 transition-colors">
+                                <div>
+                                    <span className="font-semibold text-slate-900 block text-sm">
+                                        Desativar Entregas (Apenas Retirada no Balcão)
+                                    </span>
+                                    <span className="text-xs text-slate-500">
+                                        Útil em dias de chuva forte ou falta de entregadores: clientes só conseguem retirar no local.
                                     </span>
                                 </div>
-                                <div className="relative flex-shrink-0">
+                                <div className="relative shrink-0">
                                     <input
                                         type="checkbox"
                                         className="sr-only peer"
-                                        checked={paymentGateways.includes('Cartão Online (Mercado Pago)')}
-                                        onChange={e => {
-                                            const checked = e.target.checked;
-                                            setPaymentGateways(prev => {
-                                                const withoutCardOnline = prev.filter(m => m !== 'Cartão Online (Mercado Pago)');
-                                                if (!checked) return withoutCardOnline;
-                                                const pixIdx = withoutCardOnline.findIndex(m => m.toLowerCase() === 'pix');
-                                                if (pixIdx >= 0) {
-                                                    const copy = [...withoutCardOnline];
-                                                    copy.splice(pixIdx + 1, 0, 'Cartão Online (Mercado Pago)');
-                                                    return copy;
-                                                }
-                                                return ['Cartão Online (Mercado Pago)', ...withoutCardOnline];
-                                            });
-                                        }}
+                                        checked={disableDelivery}
+                                        onChange={(e) => setDisableDelivery(e.target.checked)}
                                     />
-                                    <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600" />
                                 </div>
                             </label>
 
-                            {paymentGateways.includes('Cartão Online (Mercado Pago)') && !mercadoPagoToken.trim() && (
-                                <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 p-3 rounded-xl">
-                                    ⚠️ Preencha o Access Token do Mercado Pago acima e clique em "Sincronizar Lojas" no fim da página para o cartão online funcionar.
-                                </p>
-                            )}
-                        </div>
-                    ) : (
-                        <div>
-                            <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 ml-1">API Key (Asaas)</label>
-                            <input type="password" value={asaasApiKey} onChange={e => setAsaasApiKey(e.target.value)} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" />
-                        </div>
-                    )}
-                </div>
-
-                <ChromeMemorySaverGuide />
-
-                {restaurantId && (
-                    <BannerSettings 
-                        restaurantId={restaurantId} 
-                        currentBanner={bannerImageUrl} 
-                        onUpdate={setBannerImageUrl} 
-                    />
-                )}
-
-                {/* --- INFORMAÇÃO ESPECIAL / AVISO NO CARDÁPIO --- */}
-                <div className="mb-10 bg-amber-50 p-6 rounded-2xl border-2 border-amber-200 shadow-sm">
-                    <div className="flex items-center gap-3 mb-2">
-                        <span className="text-2xl">📢</span>
-                        <div>
-                            <h3 className="text-md font-black text-amber-950 uppercase tracking-tight">Informação Especial (Banner no Cardápio)</h3>
-                            <p className="text-xs text-amber-800 font-medium">Exibida logo abaixo do nome da loja para avisar sobre encomendas agendadas ou regras especiais. Deixe vazio para ocultar.</p>
-                        </div>
-                    </div>
-                    <div className="mt-3">
-                        <textarea
-                            rows={2}
-                            value={informacaoEspecial}
-                            onChange={e => setInformacaoEspecial(e.target.value)}
-                            placeholder="Ex: Somente encomendas! Entregas toda Sexta-feira das 18h às 21h."
-                            className="w-full p-3.5 border-2 border-amber-300 rounded-xl font-medium text-gray-900 bg-white focus:ring-2 focus:ring-amber-500 outline-none shadow-inner text-sm"
-                        />
-                    </div>
-                </div>
-
-                {/* --- MODO ENCOMENDA PROGRAMADA --- */}
-                <div className="mb-10 bg-purple-50 p-6 rounded-2xl border-2 border-purple-200 shadow-sm">
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-3">
-                            <span className="text-2xl">📅</span>
-                            <div>
-                                <h3 className="text-md font-black text-purple-950 uppercase tracking-tight">Modo Encomenda Programada</h3>
-                                <p className="text-xs text-purple-800 font-medium">Aceite encomendas na semana para entrega em dia e horário específicos (ex: comida japonesa).</p>
+                            <div className="flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={handleSaveDeliveryFeeQuick}
+                                    disabled={isSavingFeeQuick}
+                                    className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-300 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                                >
+                                    {isSavingFeeQuick ? 'Salvando frete...' : 'Salvar Taxa de Frete Agora'}
+                                </button>
                             </div>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                            <input 
-                                type="checkbox" 
-                                checked={hasPreorderMode} 
-                                onChange={e => setHasPreorderMode(e.target.checked)}
-                                className="sr-only peer"
+
+                        <div className="bg-white border border-slate-200 rounded-xl p-5">
+                            <h3 className="text-base font-semibold text-slate-900 mb-1">Cidade de Atendimento</h3>
+                            <p className="text-xs text-slate-500 mb-4">
+                                Clientes com localização nesta cidade verão sua loja na lista principal do aplicativo.
+                            </p>
+                            <input
+                                type="text"
+                                list="settings-cities-list"
+                                value={city}
+                                onChange={(e) => setCity(e.target.value)}
+                                placeholder="Ex: Guaranésia, Guaxupé..."
+                                className="w-full p-3 border border-slate-200 rounded-lg font-medium text-slate-900 bg-white focus:ring-2 focus:ring-orange-500 outline-none text-sm"
                             />
-                            <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
-                        </label>
-                    </div>
-
-                    {hasPreorderMode && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-purple-200 mt-3">
-                            <div>
-                                <label className="block text-xs font-black text-purple-950 uppercase mb-1">Dia da Entrega</label>
-                                <input 
-                                    type="text" 
-                                    value={preorderDeliveryDay} 
-                                    onChange={e => setPreorderDeliveryDay(e.target.value)} 
-                                    placeholder="Ex: Sexta-feira" 
-                                    className="w-full p-3 bg-white border-2 border-purple-300 rounded-xl font-bold text-sm" 
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-black text-purple-950 uppercase mb-1">Horário de Entrega</label>
-                                <input 
-                                    type="text" 
-                                    value={preorderDeliveryTime} 
-                                    onChange={e => setPreorderDeliveryTime(e.target.value)} 
-                                    placeholder="Ex: 18:00 às 21:00" 
-                                    className="w-full p-3 bg-white border-2 border-purple-300 rounded-xl font-bold text-sm" 
-                                />
-                            </div>
-                            <div className="sm:col-span-2">
-                                <label className="block text-xs font-black text-purple-950 uppercase mb-1">Informações de Corte (Opcional)</label>
-                                <input 
-                                    type="text" 
-                                    value={preorderCutoffInfo} 
-                                    onChange={e => setPreorderCutoffInfo(e.target.value)} 
-                                    placeholder="Ex: Pedidos até quinta às 20h" 
-                                    className="w-full p-3 bg-white border-2 border-purple-300 rounded-xl font-bold text-sm" 
-                                />
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* --- CIDADE ATENDIDA (MULTI-CIDADES) --- */}
-                <div className="mb-10 bg-gradient-to-r from-orange-50 to-amber-50 p-6 rounded-2xl border-2 border-orange-200 shadow-sm">
-                    <div className="flex items-center gap-3 mb-2">
-                        <span className="text-2xl">📍</span>
-                        <div>
-                            <h3 className="text-md font-black text-orange-900 uppercase tracking-tight">Cidade de Atendimento</h3>
-                            <p className="text-xs text-orange-700 font-medium">Os clientes com GPS nesta cidade verão seu cardápio no aplicativo.</p>
+                            <datalist id="settings-cities-list">
+                                {KNOWN_CITIES.map((c) => (
+                                    <option key={c.name} value={c.name}>
+                                        {c.name} - {c.state}
+                                    </option>
+                                ))}
+                            </datalist>
                         </div>
                     </div>
-                    <div className="mt-3">
-                        <input 
-                            type="text"
-                            list="settings-cities-list"
-                            value={city}
-                            onChange={e => setCity(e.target.value)}
-                            placeholder="Ex: Guaranésia, Guaxupé..."
-                            className="w-full p-3.5 border-2 border-orange-300 rounded-xl font-bold text-gray-900 bg-white focus:ring-2 focus:ring-orange-500 outline-none shadow-inner text-base"
-                        />
-                        <datalist id="settings-cities-list">
-                            {KNOWN_CITIES.map(c => (
-                                <option key={c.name} value={c.name}>{c.name} - {c.state}</option>
-                            ))}
-                        </datalist>
-                    </div>
-                </div>
+                );
 
-                {/* --- GERENCIAMENTO DE IMPRESSORAS (CENTRALIZADO NA ABA EXCLUSIVA) --- */}
-                {restaurant && (
-                    <div className="mb-10 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-50/40 rounded-2xl border-2 border-orange-200 p-6 shadow-xs">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div className="flex items-start gap-3.5">
-                                <div className="w-12 h-12 rounded-2xl bg-white border border-orange-200 flex items-center justify-center text-2xl shadow-xs shrink-0">
-                                    🖨️
+            case 'hours':
+                return (
+                    <div className="space-y-6">
+                        <div className="bg-white border border-slate-200 rounded-xl p-5">
+                            <h3 className="text-base font-semibold text-slate-900 mb-1">Horário de Funcionamento</h3>
+                            <p className="text-xs text-slate-500 mb-4">
+                                Marque os dias abertos e defina o 1º turno (e 2º turno caso feche no intervalo).
+                            </p>
+                            <div className="space-y-2.5">
+                                {operatingHours.map((day, index) => (
+                                    <div key={index} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                                        <div className="grid grid-cols-12 gap-2 items-center">
+                                            <label className="col-span-12 sm:col-span-4 flex items-center cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={!!day.isOpen}
+                                                    onChange={(e) => handleOperatingHoursChange(index, 'isOpen', e.target.checked)}
+                                                    className="h-4 w-4 mr-2.5 accent-orange-600 rounded"
+                                                />
+                                                <span className="font-semibold text-xs text-slate-800">{daysOfWeek[index]}</span>
+                                            </label>
+                                            <div className="col-span-5 sm:col-span-3">
+                                                <input
+                                                    type="time"
+                                                    value={day.opens || ''}
+                                                    onChange={(e) => handleOperatingHoursChange(index, 'opens', e.target.value)}
+                                                    disabled={!day.isOpen}
+                                                    className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white disabled:bg-slate-100 font-dashboard-mono"
+                                                />
+                                            </div>
+                                            <div className="col-span-2 sm:col-span-2 text-center text-slate-400 font-medium text-xs">
+                                                às
+                                            </div>
+                                            <div className="col-span-5 sm:col-span-3">
+                                                <input
+                                                    type="time"
+                                                    value={day.closes || ''}
+                                                    onChange={(e) => handleOperatingHoursChange(index, 'closes', e.target.value)}
+                                                    disabled={!day.isOpen}
+                                                    className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white disabled:bg-slate-100 font-dashboard-mono"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-12 gap-2 items-center pt-1.5 border-t border-slate-200/70">
+                                            <div className="col-span-12 sm:col-span-4">
+                                                <span className="text-[11px] font-medium text-slate-500 sm:ml-6">
+                                                    2º Turno (Opcional)
+                                                </span>
+                                            </div>
+                                            <div className="col-span-5 sm:col-span-3">
+                                                <input
+                                                    type="time"
+                                                    value={day.opens2 || ''}
+                                                    onChange={(e) => handleOperatingHoursChange(index, 'opens2', e.target.value)}
+                                                    disabled={!day.isOpen}
+                                                    className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white disabled:bg-slate-100 font-dashboard-mono"
+                                                />
+                                            </div>
+                                            <div className="col-span-2 sm:col-span-2 text-center text-slate-400 font-medium text-xs">
+                                                às
+                                            </div>
+                                            <div className="col-span-5 sm:col-span-3">
+                                                <input
+                                                    type="time"
+                                                    value={day.closes2 || ''}
+                                                    onChange={(e) => handleOperatingHoursChange(index, 'closes2', e.target.value)}
+                                                    disabled={!day.isOpen}
+                                                    className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white disabled:bg-slate-100 font-dashboard-mono"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="bg-white border border-slate-200 rounded-xl p-5">
+                            <h3 className="text-base font-semibold text-slate-900 mb-1">Horário de Marmitas (Almoço)</h3>
+                            <p className="text-xs text-slate-500 mb-4">
+                                Janela em que a categoria/opção de marmitas fica disponível para pedidos.
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Início (Almoço)</label>
+                                    <input
+                                        type="time"
+                                        value={restaurant.marmitaStartTime || '10:00'}
+                                        onChange={(e) => setRestaurant({ ...restaurant, marmitaStartTime: e.target.value })}
+                                        className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-white"
+                                    />
                                 </div>
                                 <div>
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="font-black text-gray-900 text-base">
-                                            Gerenciamento de Impressoras Térmicas
-                                        </h3>
-                                        <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-orange-200 text-orange-900 rounded-md">
-                                            Centralizado
-                                        </span>
-                                    </div>
-                                    <p className="text-xs text-gray-600 mt-1 max-w-2xl leading-relaxed">
-                                        Para evitar confusão e duplicidade de telas, o cadastro de impressoras por setor (Caixa, Cozinha, Bar), largura de papel (58mm/80mm), testes e roteamento por categoria ficam centralizados na aba exclusiva <strong>🖨️ Impressoras</strong> no menu superior.
-                                    </p>
-                                    <div className="mt-2 flex items-center gap-3 text-xs text-gray-500 flex-wrap">
-                                        <span>Status: <strong>{restaurant.printers?.length || 0} impressora(s) cadastrada(s)</strong></span>
-                                        <span>•</span>
-                                        <span>Impressora padrão: <strong>{restaurant.printers?.find(p => p.isDefault)?.name || `Térmica (${restaurant.printerWidth || 80}mm)`}</strong></span>
-                                    </div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Fim (Almoço)</label>
+                                    <input
+                                        type="time"
+                                        value={restaurant.marmitaEndTime || '15:30'}
+                                        onChange={(e) => setRestaurant({ ...restaurant, marmitaEndTime: e.target.value })}
+                                        className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-white"
+                                    />
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                );
 
-                            <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
-                                {onNavigateToPrinters ? (
-                                    <button
-                                        type="button"
-                                        onClick={onNavigateToPrinters}
-                                        className="px-5 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-sm transition-all active:scale-95 flex items-center gap-2"
-                                    >
-                                        <span>Ir para Aba Impressoras</span>
-                                        <span>&rarr;</span>
-                                    </button>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPrintersInline(!showPrintersInline)}
-                                        className="px-4 py-2.5 bg-gray-800 hover:bg-black text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
-                                    >
-                                        {showPrintersInline ? 'Ocultar Impressoras' : 'Gerenciar Impressoras Aqui'}
-                                    </button>
-                                )}
+            case 'preorder':
+                return (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+                        <div className="flex items-center justify-between gap-4">
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Modo Encomenda Programada</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Ideal para produções por encomenda (ex: comida japonesa, assados de fim de semana, kits festa). Os clientes visualizam a data e horário previstos no cardápio.
+                                </p>
                             </div>
+                            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input
+                                    type="checkbox"
+                                    checked={hasPreorderMode}
+                                    onChange={(e) => setHasPreorderMode(e.target.checked)}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600" />
+                            </label>
                         </div>
 
-                        {showPrintersInline && (
-                            <div className="mt-6 pt-6 border-t border-orange-200">
-                                <PrinterManagement 
-                                    restaurant={restaurant} 
-                                    onUpdateRestaurant={(updated) => setRestaurant(updated)} 
-                                />
+                        {hasPreorderMode ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Dia da Entrega</label>
+                                    <input
+                                        type="text"
+                                        value={preorderDeliveryDay}
+                                        onChange={(e) => setPreorderDeliveryDay(e.target.value)}
+                                        placeholder="Ex: Sexta-feira"
+                                        className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Horário de Entrega</label>
+                                    <input
+                                        type="text"
+                                        value={preorderDeliveryTime}
+                                        onChange={(e) => setPreorderDeliveryTime(e.target.value)}
+                                        placeholder="Ex: 18:00 às 21:00"
+                                        className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-sm"
+                                    />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                        Informações de Corte / Prazo Limite (Opcional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={preorderCutoffInfo}
+                                        onChange={(e) => setPreorderCutoffInfo(e.target.value)}
+                                        placeholder="Ex: Pedidos aceitos até quinta-feira às 20h"
+                                        className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-sm"
+                                    />
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                                O modo de encomendas programadas está desativado. Ative a chave acima para informar os dias e horários fixos de entrega ao cliente.
                             </div>
                         )}
                     </div>
-                )}
+                );
 
-                <div className="space-y-8">
-                    <div>
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Horário de Funcionamento</h3>
-                        <div className="space-y-2">
-                            {operatingHours.map((day, index) => (
-                                <div key={index} className="space-y-2">
-                                    <div className="grid grid-cols-12 gap-2 items-center p-3 rounded-xl bg-gray-50 border border-gray-100">
-                                        <div className="col-span-5 flex items-center">
-                                            <input type="checkbox" checked={!!day.isOpen} onChange={e => handleOperatingHoursChange(index, 'isOpen', e.target.checked)} className="h-5 w-5 mr-3" />
-                                            <span className="font-bold text-xs text-gray-700">{daysOfWeek[index]}</span>
-                                        </div>
-                                        <div className="col-span-3">
-                                            <input type="time" value={day.opens || ''} onChange={e => handleOperatingHoursChange(index, 'opens', e.target.value)} disabled={!day.isOpen} className="w-full p-2 border rounded-lg text-xs" />
-                                        </div>
-                                        <div className="col-span-1 text-center text-gray-400 font-bold text-xs">às</div>
-                                        <div className="col-span-3">
-                                            <input type="time" value={day.closes || ''} onChange={e => handleOperatingHoursChange(index, 'closes', e.target.value)} disabled={!day.isOpen} className="w-full p-2 border rounded-lg text-xs" />
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-12 gap-2 items-center p-3 rounded-xl bg-gray-50 border border-gray-100">
-                                        <div className="col-span-5 flex items-center">
-                                            <span className="font-bold text-[10px] text-gray-400 uppercase ml-8">2º Turno</span>
-                                        </div>
-                                        <div className="col-span-3">
-                                            <input type="time" value={day.opens2 || ''} onChange={e => handleOperatingHoursChange(index, 'opens2', e.target.value)} disabled={!day.isOpen} className="w-full p-2 border rounded-lg text-xs" />
-                                        </div>
-                                        <div className="col-span-1 text-center text-gray-400 font-bold text-xs">às</div>
-                                        <div className="col-span-3">
-                                            <input type="time" value={day.closes2 || ''} onChange={e => handleOperatingHoursChange(index, 'closes2', e.target.value)} disabled={!day.isOpen} className="w-full p-2 border rounded-lg text-xs" />
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+            case 'payments':
+                return (
+                    <div className="space-y-6">
+                        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Gateway de Pagamento Automático</h3>
+                                <p className="text-xs text-slate-500">
+                                    Escolha o provedor usado para gerar QR Code Pix automático e checkout de cartão online.
+                                </p>
+                            </div>
 
-                    {/* --- CONFIGURAÇÃO DE MARMITAS --- */}
-                    <div className="border-t pt-8">
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Gerenciamento de Mensalistas</h3>
-                        <div className="mb-4">
-                            <label className="flex items-center justify-between cursor-pointer p-4 bg-gray-50 rounded-xl border border-gray-200">
-                                <div>
-                                    <span className="font-bold text-gray-800 block">Ativar Mensalistas</span>
-                                    <span className="text-xs text-gray-500">Exibir o módulo de mensalistas no painel financeiro.</span>
-                                </div>
-                                <div className="relative">
-                                    <input type="checkbox" className="sr-only peer" checked={hasMensalistas} onChange={e => setHasMensalistas(e.target.checked)} />
-                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                </div>
-                            </label>
-                        </div>
-                        <MensalistasManager />
-                    </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label
+                                    className={`p-4 rounded-xl border cursor-pointer transition-colors ${
+                                        selectedPaymentGateway === 'mercadopago'
+                                            ? 'border-orange-500 bg-orange-50 text-slate-900'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="sr-only"
+                                        checked={selectedPaymentGateway === 'mercadopago'}
+                                        onChange={() => setSelectedPaymentGateway('mercadopago')}
+                                    />
+                                    <span className="font-semibold text-sm block">Mercado Pago</span>
+                                    <span className="text-xs text-slate-500">Pix instantâneo + Cartão Checkout Pro</span>
+                                </label>
+                                <label
+                                    className={`p-4 rounded-xl border cursor-pointer transition-colors ${
+                                        selectedPaymentGateway === 'asaas'
+                                            ? 'border-orange-500 bg-orange-50 text-slate-900'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="sr-only"
+                                        checked={selectedPaymentGateway === 'asaas'}
+                                        onChange={() => setSelectedPaymentGateway('asaas')}
+                                    />
+                                    <span className="font-semibold text-sm block">Asaas</span>
+                                    <span className="text-xs text-slate-500">Pix automático via chave de API</span>
+                                </label>
+                            </div>
 
-                    {/* --- CONFIGURAÇÃO DE COMIDA POR KILO --- */}
-                    <div className="border-t pt-8">
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Serviço de Comida por Kilo</h3>
-                        <div className="space-y-4">
-                            <label className="flex items-center justify-between cursor-pointer p-4 bg-gray-50 rounded-xl border border-gray-200">
-                                <div>
-                                    <span className="font-bold text-gray-800 block">Ativar Venda por Peso</span>
-                                    <span className="text-xs text-gray-500">Permite adicionar itens ao pedido informando apenas o peso.</span>
-                                </div>
-                                <div className="relative">
-                                    <input type="checkbox" className="sr-only peer" checked={hasKiloService} onChange={e => setHasKiloService(e.target.checked)} />
-                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                                </div>
-                            </label>
-
-                            {hasKiloService && (
-                                <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 animate-in fade-in slide-in-from-top-2 duration-300">
-                                    <label className="block text-[10px] font-black text-emerald-700 uppercase tracking-widest mb-1 ml-1">Valor do Quilo (R$)</label>
-                                    <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-emerald-600">R$</span>
-                                        <input 
-                                            type="number" 
-                                            step="0.01"
-                                            value={pricePerKilo} 
-                                            onChange={e => setPricePerKilo(parseFloat(e.target.value) || 0)} 
-                                            className="w-full p-3 pl-12 border border-emerald-200 rounded-xl font-mono text-lg bg-white text-emerald-900 focus:ring-2 focus:ring-emerald-500 outline-none" 
-                                            placeholder="0,00" 
+                            {selectedPaymentGateway === 'mercadopago' ? (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                            Access Token de Produção (Mercado Pago)
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={mercadoPagoToken}
+                                            onChange={(e) => setMercadoPagoToken(e.target.value)}
+                                            className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none"
+                                            placeholder="APP_USR-..."
                                         />
                                     </div>
-                                    <p className="text-[10px] text-emerald-600 mt-2 font-bold uppercase italic">
-                                        * O sistema calculará automaticamente: Peso (kg) x Valor do Quilo
+
+                                    <label className="flex items-center justify-between cursor-pointer p-4 bg-blue-50/70 rounded-xl border border-blue-200 hover:bg-blue-50 transition-colors gap-4">
+                                        <div>
+                                            <span className="font-semibold text-blue-950 block text-sm">
+                                                Aceitar Cartão Online (Mercado Pago Checkout Pro)
+                                            </span>
+                                            <span className="text-xs text-blue-800 block mt-0.5 leading-snug">
+                                                O cliente paga no ambiente seguro do Mercado Pago (Crédito ou Débito) e retorna ao cardápio com confirmação automática.
+                                            </span>
+                                        </div>
+                                        <div className="relative shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only peer"
+                                                checked={paymentGateways.includes('Cartão Online (Mercado Pago)')}
+                                                onChange={(e) => {
+                                                    const checked = e.target.checked;
+                                                    setPaymentGateways((prev) => {
+                                                        const withoutCardOnline = prev.filter(
+                                                            (m) => m !== 'Cartão Online (Mercado Pago)'
+                                                        );
+                                                        if (!checked) return withoutCardOnline;
+                                                        const pixIdx = withoutCardOnline.findIndex(
+                                                            (m) => m.toLowerCase() === 'pix'
+                                                        );
+                                                        if (pixIdx >= 0) {
+                                                            const copy = [...withoutCardOnline];
+                                                            copy.splice(pixIdx + 1, 0, 'Cartão Online (Mercado Pago)');
+                                                            return copy;
+                                                        }
+                                                        return ['Cartão Online (Mercado Pago)', ...withoutCardOnline];
+                                                    });
+                                                }}
+                                            />
+                                            <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600" />
+                                        </div>
+                                    </label>
+
+                                    {paymentGateways.includes('Cartão Online (Mercado Pago)') && !mercadoPagoToken.trim() && (
+                                        <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-lg">
+                                            Preencha o Access Token do Mercado Pago acima e salve as alterações para habilitar o cartão online.
+                                        </p>
+                                    )}
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                        API Key (Asaas)
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={asaasApiKey}
+                                        onChange={(e) => setAsaasApiKey(e.target.value)}
+                                        className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none"
+                                        placeholder="$aact_..."
+                                    />
+                                </div>
+                            )}
+
+                            <div className="pt-4 border-t border-slate-200">
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Chave Pix Manual (para exibição / pagamento no balcão)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={manualPixKey}
+                                    onChange={(e) => setManualPixKey(e.target.value)}
+                                    className="w-full p-2.5 border border-slate-200 rounded-lg font-dashboard-mono text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none"
+                                    placeholder="Ex: CNPJ, Telefone ou E-mail"
+                                />
+                            </div>
+                        </div>
+
+                        {restaurantId && <MercadoPagoGuide restaurantId={restaurantId} />}
+                    </div>
+                );
+
+            case 'appearance':
+                return (
+                    <div className="space-y-6">
+                        {restaurantId && (
+                            <BannerSettings
+                                restaurantId={restaurantId}
+                                currentBanner={bannerImageUrl}
+                                onUpdate={setBannerImageUrl}
+                            />
+                        )}
+
+                        <div className="bg-white border border-slate-200 rounded-xl p-5">
+                            <h3 className="text-base font-semibold text-slate-900 mb-1">
+                                Informação Especial (Aviso no Cardápio)
+                            </h3>
+                            <p className="text-xs text-slate-500 mb-3">
+                                Exibida logo abaixo do nome da loja para avisar sobre encomendas, prazos especiais ou regras de entrega. Deixe em branco para ocultar.
+                            </p>
+                            <textarea
+                                rows={3}
+                                value={informacaoEspecial}
+                                onChange={(e) => setInformacaoEspecial(e.target.value)}
+                                placeholder="Ex: Somente encomendas! Entregas toda Sexta-feira das 18h às 21h."
+                                className="w-full p-3 border border-slate-200 rounded-lg font-medium text-slate-900 bg-white focus:ring-2 focus:ring-orange-500 outline-none text-sm"
+                            />
+                        </div>
+                    </div>
+                );
+
+            case 'featured_promo':
+                return restaurantId ? (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5">
+                        <FeaturedPromoManager restaurantId={restaurantId} />
+                    </div>
+                ) : null;
+
+            case 'kilo':
+                return (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                        <div>
+                            <h3 className="text-base font-semibold text-slate-900">Serviço de Comida por Kilo</h3>
+                            <p className="text-xs text-slate-500">
+                                Permite lançar pedidos no balcão ou na mesa informando apenas o peso da balança em quilogramas.
+                            </p>
+                        </div>
+                        <label className="flex items-center justify-between gap-4 cursor-pointer p-4 bg-slate-50 rounded-xl border border-slate-200">
+                            <div>
+                                <span className="font-semibold text-slate-900 block text-sm">Ativar Venda por Peso</span>
+                                <span className="text-xs text-slate-500">
+                                    O sistema calcula o valor multiplicando o peso (kg) pelo valor do quilo configurado abaixo.
+                                </span>
+                            </div>
+                            <div className="relative shrink-0">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={hasKiloService}
+                                    onChange={(e) => setHasKiloService(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600" />
+                            </div>
+                        </label>
+
+                        {hasKiloService && (
+                            <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200">
+                                <label className="block text-xs font-semibold text-emerald-900 mb-1.5">
+                                    Valor do Quilo (R$)
+                                </label>
+                                <div className="relative">
+                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-semibold text-emerald-700 text-sm">
+                                        R$
+                                    </span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        value={pricePerKilo}
+                                        onChange={(e) => setPricePerKilo(parseFloat(e.target.value) || 0)}
+                                        className="w-full p-2.5 pl-10 border border-emerald-200 rounded-lg font-dashboard-mono text-base bg-white text-emerald-950 focus:ring-2 focus:ring-emerald-500 outline-none"
+                                        placeholder="0,00"
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+
+            case 'loyalty':
+                return (
+                    <LoyaltyProgramSettings
+                        loyaltyProgram={restaurant.loyaltyProgram}
+                        onChange={(loyaltyProgram) => setRestaurant({ ...restaurant, loyaltyProgram })}
+                    />
+                );
+
+            case 'mensalistas':
+                return (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+                        <div>
+                            <h3 className="text-base font-semibold text-slate-900">Gerenciamento de Mensalistas</h3>
+                            <p className="text-xs text-slate-500">
+                                Habilite o módulo de mensalistas na operação e cadastre clientes fixos com pagamento periódico.
+                            </p>
+                        </div>
+                        <label className="flex items-center justify-between gap-4 cursor-pointer p-4 bg-slate-50 rounded-xl border border-slate-200">
+                            <div>
+                                <span className="font-semibold text-slate-900 block text-sm">Ativar Mensalistas na Loja</span>
+                                <span className="text-xs text-slate-500">
+                                    Permite selecionar Mensalista ao fechar pedidos, mesas ou comandas deste restaurante.
+                                </span>
+                            </div>
+                            <div className="relative shrink-0">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={hasMensalistas}
+                                    onChange={(e) => setHasMensalistas(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600" />
+                            </div>
+                        </label>
+                        <MensalistasManager restaurantId={restaurantId} />
+                    </div>
+                );
+
+            case 'system':
+                return (
+                    <div className="space-y-6">
+                        <NotificationSettings />
+
+                        <ChromeMemorySaverGuide />
+
+                        <div className="bg-white border border-slate-200 rounded-xl p-5">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="font-semibold text-slate-900 text-base">
+                                        Impressoras Térmicas Conectadas
+                                    </h3>
+                                    <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
+                                        O cadastro completo por setor (Caixa, Cozinha, Bar), largura do papel e testes fica na aba dedicada de Impressoras Térmicas.
                                     </p>
+                                    <div className="mt-2 flex items-center gap-3 text-xs text-slate-600 flex-wrap font-dashboard-mono">
+                                        <span>
+                                            <strong>{restaurant.printers?.length || 0}</strong> impressora(s) cadastrada(s)
+                                        </span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>
+                                            Padrão:{' '}
+                                            <strong>
+                                                {restaurant.printers?.find((p) => p.isDefault)?.name ||
+                                                    `Térmica (${restaurant.printerWidth || 80}mm)`}
+                                            </strong>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="shrink-0">
+                                    {onNavigateToPrinters ? (
+                                        <button
+                                            type="button"
+                                            onClick={onNavigateToPrinters}
+                                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                                        >
+                                            Ir para Aba Impressora
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPrintersInline(!showPrintersInline)}
+                                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold text-xs transition-colors cursor-pointer"
+                                        >
+                                            {showPrintersInline ? 'Ocultar Impressoras' : 'Gerenciar Impressoras Aqui'}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {showPrintersInline && (
+                                <div className="mt-5 pt-5 border-t border-slate-200">
+                                    <PrinterManagement
+                                        restaurant={restaurant}
+                                        onUpdateRestaurant={(updated) => setRestaurant(updated)}
+                                    />
                                 </div>
                             )}
                         </div>
                     </div>
+                );
 
+            default:
+                return null;
+        }
+    };
 
+    return (
+        <div className="w-full max-w-5xl mx-auto space-y-5">
+            {onBack && (
+                <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-2 text-slate-700 hover:text-slate-900 font-semibold text-sm bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2 rounded-lg transition-colors cursor-pointer"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                    </svg>
+                    Voltar para Administração
+                </button>
+            )}
 
-                    <LoyaltyProgramSettings 
-                        loyaltyProgram={restaurant.loyaltyProgram} 
-                        onChange={(loyaltyProgram) => setRestaurant({ ...restaurant, loyaltyProgram })} 
-                    />
-
-                    {restaurantId && (
-                        <div className="border-t pt-8">
-                            <FeaturedPromoManager restaurantId={restaurantId} />
-                        </div>
-                    )}
-
-                    <div className="border-t pt-8">
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Configuração de Marmitas</h3>
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 ml-1">Início (Almoço)</label>
-                                <input type="time" value={restaurant.marmitaStartTime || '10:00'} onChange={e => setRestaurant({...restaurant, marmitaStartTime: e.target.value})} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" />
-                            </div>
-                            <div>
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 ml-1">Fim (Almoço)</label>
-                                <input type="time" value={restaurant.marmitaEndTime || '15:30'} onChange={e => setRestaurant({...restaurant, marmitaEndTime: e.target.value})} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" />
-                            </div>
+            {/* Barra de sub-abas exibida apenas quando usado fora da barra lateral dedicada */}
+            {!isControlled && (
+                <>
+                    <div className="bg-slate-100 p-1 rounded-xl border border-slate-200 overflow-x-auto no-scrollbar">
+                        <div className="flex items-center gap-1 min-w-max">
+                            {SECTION_TABS.map((tab) => {
+                                const isActive = activeSection === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setInternalSection(tab.id)}
+                                        className={`px-3.5 py-2 rounded-lg text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                            isActive
+                                                ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                                                : 'text-slate-600 font-medium hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
-                    <div className="border-t pt-8">
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Manutenção de Dados</h3>
-                        <div className="bg-red-50 border border-red-100 rounded-xl p-4">
-                            <h4 className="font-bold text-red-800 mb-2 text-sm">Zona de Perigo</h4>
-                            <p className="text-xs text-red-600 mb-4">Ações irreversíveis para correção de dados.</p>
-                            <button 
-                                onClick={handleCleanupTableOrders}
-                                className="w-full py-3 bg-white border border-red-200 text-red-600 font-bold rounded-lg text-xs uppercase hover:bg-red-600 hover:text-white transition-colors shadow-sm"
-                            >
-                                Limpar Pedidos de Mesa (Hoje)
-                            </button>
-                        </div>
+                    <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5">
+                        <h3 className="text-sm font-semibold text-slate-900">{currentSectionMeta.title}</h3>
+                        <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{currentSectionMeta.nature}</p>
                     </div>
+                </>
+            )}
 
-                    <div className="border-t pt-8">
-                        <h3 className="text-md font-black text-gray-800 mb-4 uppercase tracking-widest">Recebimento de Pagamentos</h3>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 ml-1">Chave Pix para Visualização</label>
-                                <input type="text" value={manualPixKey} onChange={e => setManualPixKey(e.target.value)} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" placeholder="Ex: CNPJ ou E-mail" />
-                            </div>
-                            <div>
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 ml-1">Token Mercado Pago (Opcional)</label>
-                                <input type="password" value={mercadoPagoToken} onChange={e => setMercadoPagoToken(e.target.value)} className="w-full p-3 border rounded-xl font-mono text-sm bg-gray-50" placeholder="APP_USR-..." />
-                            </div>
-                        </div>
-                        {restaurantId && <MercadoPagoGuide restaurantId={restaurantId} />}
-                    </div>
-                </div>
+            <div>{renderSectionContent()}</div>
 
-                <div className="mt-12 pt-6 border-t">
-                    <button 
-                        onClick={handleSaveChanges} 
-                        disabled={isSaving} 
-                        className="w-full bg-orange-600 text-white font-black py-4 rounded-2xl shadow-xl shadow-orange-100 active:scale-95 transition-all text-lg uppercase tracking-widest"
+            {showUnifiedSaveBar && (
+                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <p className="text-xs text-slate-500">
+                        Clique em salvar para gravar as alterações de <strong className="text-slate-700">{restaurant.name}</strong> e sincronizar imediatamente com o cardápio.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={handleSaveChanges}
+                        disabled={isSaving}
+                        className="px-6 py-3 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-300 text-white font-semibold rounded-lg transition-colors text-sm whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                        {isSaving ? 'Salvando...' : 'Sincronizar Lojas'}
+                        {isSaving ? 'Salvando alterações...' : 'Salvar Configurações da Loja'}
                     </button>
                 </div>
-            </div>
-
-            <div ref={testPrintRef} className="hidden print:block" aria-hidden="true">
-                <div id="printable-order">
-                    {testOrder && <PrintableOrder order={testOrder} printerWidth={printerWidth} restaurant={restaurant} />}
-                </div>
-            </div>
-        </main>
+            )}
+        </div>
     );
 };
 

@@ -817,7 +817,7 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
     );
 
     return (
-        <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-5">
+        <div className="w-full max-w-full min-w-0 p-2 sm:p-3 space-y-5">
             {/* Cabeçalho do Contador */}
             <div className="bg-gradient-to-r from-indigo-950 via-indigo-900 to-purple-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1.5">
@@ -1240,11 +1240,11 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                         <p className="text-xs text-gray-400">Altere o mês acima ou ajuste os filtros.</p>
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
+                    <div className="overflow-x-auto md:overflow-x-visible">
+                        <table className="w-full md:table-fixed text-left border-collapse text-xs">
                             <thead>
                                 <tr className="bg-gray-50 border-b border-gray-200 text-[10px] font-black uppercase tracking-wider text-gray-500">
-                                    <th className="py-3 px-3 w-10 text-center">
+                                    <th className="py-2.5 px-1.5 lg:px-2 w-7 lg:w-9 text-center">
                                         <input
                                             type="checkbox"
                                             checked={allEligibleFilteredSelected}
@@ -1254,12 +1254,12 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                             title="Selecionar todos os pendentes visíveis"
                                         />
                                     </th>
-                                    <th className="py-3 px-3">Pedido / Data</th>
-                                    <th className="py-3 px-3">Cliente / CPF-CNPJ</th>
-                                    <th className="py-3 px-3">Pagamento / Status</th>
-                                    <th className="py-3 px-3 text-right">Valor</th>
-                                    <th className="py-3 px-3">Status Nota Fiscal (SEFAZ)</th>
-                                    <th className="py-3 px-3 text-right">Ações (Sem Imprimir)</th>
+                                    <th className="py-2.5 px-1.5 lg:px-2.5 w-[78px] lg:w-[96px]">Pedido / Data</th>
+                                    <th className="py-2.5 px-1.5 lg:px-2.5 w-auto">Cliente / CPF-CNPJ</th>
+                                    <th className="hidden xl:table-cell py-2.5 px-2.5 w-[135px]">Pagamento / Status</th>
+                                    <th className="py-2.5 px-1.5 lg:px-2.5 w-[72px] lg:w-[86px] text-right">Valor</th>
+                                    <th className="py-2.5 px-1.5 lg:px-2.5 w-[118px] lg:w-[155px] xl:w-[190px]">Status Nota Fiscal</th>
+                                    <th className="py-2.5 px-1.5 lg:px-2.5 w-[102px] lg:w-[116px] xl:w-[205px] text-right">Ações</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
@@ -1268,7 +1268,8 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                     const isSelectable = cat === 'pending' || cat === 'error';
                                     const isChecked = selectedIds.has(order.id);
                                     const dateObj = new Date(order.timestamp);
-                                    const formattedDate = `${dateObj.toLocaleDateString('pt-BR')} ${dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+                                    const shortDate = `${String(dateObj.getDate()).padStart(2, '0')}/${String(dateObj.getMonth() + 1).padStart(2, '0')} ${dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+                                    const fullDate = `${dateObj.toLocaleDateString('pt-BR')} ${dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
                                     const isSendingThis = sendingSingleId === order.id;
 
                                     return (
@@ -1278,7 +1279,7 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                                 isChecked ? 'bg-indigo-50/70' : 'hover:bg-gray-50/80'
                                             } ${cat === 'ignored' ? 'opacity-60 bg-gray-50/40' : ''}`}
                                         >
-                                            <td className="py-3 px-3 text-center">
+                                            <td className="py-2.5 px-1.5 lg:px-2 text-center align-middle">
                                                 <input
                                                     type="checkbox"
                                                     checked={isChecked}
@@ -1295,19 +1296,21 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                                 />
                                             </td>
 
-                                            <td className="py-3 px-3 whitespace-nowrap">
-                                                <div className="font-mono font-black text-orange-600 text-sm">
+                                            <td className="py-2.5 px-1.5 lg:px-2.5 align-middle">
+                                                <div className="font-mono font-black text-orange-600 text-xs lg:text-sm truncate">
                                                     {formatOrderNumber(order)}
                                                 </div>
-                                                <div className="text-[11px] text-gray-500 font-mono">{formattedDate}</div>
+                                                <div className="text-[10px] lg:text-[11px] text-gray-500 font-mono truncate" title={fullDate}>
+                                                    {shortDate}
+                                                </div>
                                             </td>
 
-                                            <td className="py-3 px-3">
-                                                <div className="font-bold text-gray-900 truncate max-w-[200px]" title={order.customerName}>
+                                            <td className="py-2.5 px-1.5 lg:px-2.5 align-middle min-w-0">
+                                                <div className="font-bold text-gray-900 truncate" title={order.customerName}>
                                                     {order.customerName || 'Consumidor'}
                                                 </div>
-                                                <div className="flex items-center gap-1.5 mt-0.5">
-                                                    <span className={`font-mono text-[11px] ${order.customerDocument ? 'text-indigo-700 font-bold' : 'text-gray-400'}`}>
+                                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
+                                                    <span className={`font-mono text-[10px] lg:text-[11px] truncate ${order.customerDocument ? 'text-indigo-700 font-bold' : 'text-gray-400'}`}>
                                                         {order.customerDocument || 'Sem CPF/CNPJ'}
                                                     </span>
                                                     {isSelectable && (
@@ -1315,17 +1318,34 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                                             type="button"
                                                             onClick={() => setOrderForCpfEdit(order)}
                                                             disabled={isBatchSending}
-                                                            className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                                            className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer shrink-0"
                                                             title="Informar/editar CPF ou CNPJ para esta nota"
                                                         >
                                                             ✏️ CPF
                                                         </button>
                                                     )}
                                                 </div>
+                                                {/* Pagamento e Status integrados em notebooks (< xl) para eliminar rolagem horizontal */}
+                                                <div className="xl:hidden flex flex-wrap items-center gap-1 mt-1">
+                                                    <span className="text-[10px] font-semibold text-gray-600 truncate max-w-[120px]" title={order.paymentMethod || '-'}>
+                                                        {order.paymentMethod || '-'}
+                                                    </span>
+                                                    <span className={`inline-block px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                                        order.status === 'Entregue'
+                                                            ? 'bg-green-100 text-green-800'
+                                                            : order.status === 'Cancelado'
+                                                                ? 'bg-red-100 text-red-700'
+                                                                : 'bg-gray-100 text-gray-700'
+                                                    }`}>
+                                                        {order.status}
+                                                    </span>
+                                                </div>
                                             </td>
 
-                                            <td className="py-3 px-3">
-                                                <div className="font-semibold text-gray-800">{order.paymentMethod || '-'}</div>
+                                            <td className="hidden xl:table-cell py-2.5 px-2.5 align-middle min-w-0">
+                                                <div className="font-semibold text-gray-800 truncate" title={order.paymentMethod || '-'}>
+                                                    {order.paymentMethod || '-'}
+                                                </div>
                                                 <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                                     order.status === 'Entregue'
                                                         ? 'bg-green-100 text-green-800'
@@ -1337,77 +1357,77 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                                 </span>
                                             </td>
 
-                                            <td className="py-3 px-3 text-right font-mono font-black text-gray-900 whitespace-nowrap">
+                                            <td className="py-2.5 px-1.5 lg:px-2.5 text-right font-mono font-black text-gray-900 whitespace-nowrap align-middle text-[11px] lg:text-xs">
                                                 R$ {Number(order.totalPrice || 0).toFixed(2)}
                                             </td>
 
-                                            <td className="py-3 px-3">
+                                            <td className="py-2.5 px-1.5 lg:px-2.5 align-middle min-w-0">
                                                 {cat === 'emitted' && (
-                                                    <div className="space-y-0.5">
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                                            ✅ Emitida (SEFAZ)
+                                                    <div className="space-y-0.5 min-w-0">
+                                                        <span className="inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 max-w-full truncate">
+                                                            ✅ Emitida
                                                         </span>
                                                         {order.fiscalKey && (
-                                                            <div className="font-mono text-[10px] text-gray-500 truncate max-w-[180px]" title={order.fiscalKey}>
-                                                                Chave: {order.fiscalKey}
+                                                            <div className="font-mono text-[10px] text-gray-500 truncate w-full" title={order.fiscalKey}>
+                                                                {order.fiscalKey}
                                                             </div>
                                                         )}
                                                     </div>
                                                 )}
                                                 {cat === 'processing' && (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
-                                                        ⏳ Processando SEFAZ
+                                                    <span className="inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200 animate-pulse max-w-full truncate">
+                                                        ⏳ Processando
                                                     </span>
                                                 )}
                                                 {cat === 'error' && (
-                                                    <div className="space-y-0.5">
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200">
+                                                    <div className="space-y-0.5 min-w-0">
+                                                        <span className="inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200 max-w-full truncate">
                                                             ⚠️ Erro SEFAZ
                                                         </span>
                                                         {order.fiscalMessage && (
-                                                            <div className="text-[10px] text-rose-600 font-semibold max-w-[200px] truncate" title={order.fiscalMessage}>
+                                                            <div className="text-[10px] text-rose-600 font-semibold w-full truncate" title={order.fiscalMessage}>
                                                                 {order.fiscalMessage}
                                                             </div>
                                                         )}
                                                     </div>
                                                 )}
                                                 {cat === 'pending' && (
-                                                    <div className="flex flex-col items-start gap-1">
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
-                                                            🧾 Pendente de Envio
+                                                    <div className="flex flex-col items-start gap-0.5 min-w-0">
+                                                        <span className="inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200 max-w-full truncate">
+                                                            🧾 Pendente
                                                         </span>
                                                         {order.fiscalExport && (
-                                                            <span className="text-[9px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
-                                                                🏷️ Marcado NF no Caixa
+                                                            <span className="text-[9px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1 py-0.5 rounded max-w-full truncate">
+                                                                🏷️ NF Caixa
                                                             </span>
                                                         )}
                                                     </div>
                                                 )}
                                                 {cat === 'ignored' && (
-                                                    <span className="text-[10px] font-bold text-gray-400">
-                                                        — Não emitível ({order.status})
+                                                    <span className="text-[10px] font-bold text-gray-400 block truncate" title={`Não emitível (${order.status})`}>
+                                                        — {order.status}
                                                     </span>
                                                 )}
                                             </td>
 
-                                            <td className="py-3 px-3 text-right whitespace-nowrap">
-                                                <div className="flex items-center justify-end gap-1.5">
+                                            <td className="py-2.5 px-1.5 lg:px-2.5 text-right align-middle">
+                                                <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-end gap-1">
                                                     {isSelectable && (
                                                         <button
                                                             type="button"
                                                             onClick={() => handleSendSingleToSefaz(order)}
                                                             disabled={isBatchSending || Boolean(sendingSingleId)}
-                                                            className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black shadow-2xs transition-all disabled:opacity-40 cursor-pointer"
+                                                            className="px-2 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] lg:text-[11px] font-black shadow-2xs transition-all disabled:opacity-40 cursor-pointer whitespace-nowrap text-center"
                                                             title="Transmitir este pedido para a SEFAZ sem imprimir"
                                                         >
-                                                            {isSendingThis ? '⏳ Enviando...' : '⚡ Enviar SEFAZ'}
+                                                            {isSendingThis ? '⏳ Enviando' : '⚡ Enviar SEFAZ'}
                                                         </button>
                                                     )}
                                                     {cat !== 'ignored' && (
                                                         <button
                                                             type="button"
                                                             onClick={() => setOrderForFiscalView(order)}
-                                                            className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                                                            className="px-2 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[10px] lg:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap text-center"
                                                             title="Visualizar DANFE / XML desta nota"
                                                         >
                                                             🔍 Ver NF / XML

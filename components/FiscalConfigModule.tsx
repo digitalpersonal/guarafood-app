@@ -3,8 +3,6 @@ import { useAuth } from '../services/authService';
 import { useNotification } from '../hooks/useNotification';
 import { fetchRestaurantsSecure, updateRestaurant } from '../services/databaseService';
 import type { Restaurant } from '../types';
-import { FiscalEmissionChart } from './FiscalEmissionChart';
-import FiscalInvoicesStatusList from './FiscalInvoicesStatusList';
 import FiscalSetupGuide from './FiscalSetupGuide';
 
 interface FiscalConfigModuleProps {
@@ -639,23 +637,6 @@ export const FiscalConfigModule: React.FC<FiscalConfigModuleProps> = ({ onOpenGu
                         </button>
                     </div>
                 </form>
-            </div>
-
-            {/* Fiscal Emission Chart & Monitoring Section */}
-            <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h3 className="text-lg font-black text-gray-900">Histórico de Emissões Recentes</h3>
-                        <p className="text-xs text-gray-500">Volume de notas fiscais transmitidas e autorizadas pela SEFAZ através da Focus NFe.</p>
-                    </div>
-                </div>
-
-                <FiscalEmissionChart />
-            </div>
-
-            {/* Fiscal Invoices Processing Status List */}
-            <div className="space-y-4">
-                <FiscalInvoicesStatusList />
             </div>
         </div>
     );
