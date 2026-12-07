@@ -55,23 +55,42 @@ const PizzaCustomizationModal: React.FC<PizzaCustomizationModalProps> = ({
         setNotes('');
         setIsAdding(false);
         setUpsellSelected(false);
-        setSelectedUpsellOptions(initialPizza.activePromotion?.upsellOptions?.[0] ? [initialPizza.activePromotion.upsellOptions[0]] : []);
+        const upsellMax = initialPizza.activePromotion?.upsellMaxSelections || 1;
+        setSelectedUpsellOptions(
+            upsellMax === 1 && initialPizza.activePromotion?.upsellOptions?.[0]
+                ? [initialPizza.activePromotion.upsellOptions[0]]
+                : []
+        );
     }, [initialPizza, isOpen]);
 
     const handleUpsellOptionToggle = (opt: string) => {
         const max = initialPizza.activePromotion?.upsellMaxSelections || 1;
         setSelectedUpsellOptions(prev => {
+            if (max === 1) {
+                return [opt];
+            }
             if (prev.includes(opt)) {
                 return prev.filter(o => o !== opt);
-            } else {
-                if (max === 1) {
-                    return [opt];
-                }
-                if (prev.length >= max) {
-                    return prev;
-                }
+            }
+            if (prev.length >= max) {
+                return prev;
+            }
+            return [...prev, opt];
+        });
+    };
+
+    const handleUpsellOptionQuantityChange = (opt: string, delta: number) => {
+        const max = initialPizza.activePromotion?.upsellMaxSelections || 1;
+        setSelectedUpsellOptions(prev => {
+            if (delta > 0) {
+                if (prev.length >= max) return prev;
                 return [...prev, opt];
             }
+            const idx = prev.lastIndexOf(opt);
+            if (idx === -1) return prev;
+            const next = [...prev];
+            next.splice(idx, 1);
+            return next;
         });
     };
 
@@ -181,12 +200,20 @@ const PizzaCustomizationModal: React.FC<PizzaCustomizationModalProps> = ({
         return count >= group.minSelections;
     };
 
-    const allGroupsValid = initialPizza.optionGroups 
-        ? initialPizza.optionGroups.every(isGroupValid) 
-        : true;
+    const upsellOptionsList = initialPizza.activePromotion?.upsellOptions || [];
+    const upsellValid = !(
+        upsellSelected &&
+        initialPizza.activePromotion?.discountType === 'UPSELL' &&
+        upsellOptionsList.length > 0 &&
+        selectedUpsellOptions.length === 0
+    );
+
+    const allGroupsValid = (initialPizza.optionGroups
+        ? initialPizza.optionGroups.every(isGroupValid)
+        : true) && upsellValid;
     
     const handleAddToCartClick = () => {
-        if (!selectedSize) return;
+        if (!selectedSize || !allGroupsValid) return;
 
         setIsAdding(true);
 
@@ -201,10 +228,6 @@ const PizzaCustomizationModal: React.FC<PizzaCustomizationModalProps> = ({
             ? `Pizza Meia ${firstHalf.name} / Meia ${secondHalf.name}`
             : `Pizza ${firstHalf.name}`;
 
-        const sortedHalfIds = secondHalf ? [firstHalf.id, secondHalf.id].sort() : [firstHalf.id];
-        const sortedAddonIds = Array.from(selectedAddonIds).sort();
-        const cartId = `pizza-${sortedHalfIds.join('-')}_size-${selectedSize.name}_addons-${sortedAddonIds.join('-')}`;
-        
         const cartSelectedOptions: { groupTitle: string, optionName: string, price: number }[] = [];
         initialPizza.optionGroups?.forEach(group => {
             const selected = selectedOptions[group.id] || [];
@@ -219,6 +242,26 @@ const PizzaCustomizationModal: React.FC<PizzaCustomizationModalProps> = ({
                 }
             });
         });
+
+        if (upsellSelected && initialPizza.activePromotion?.discountType === 'UPSELL') {
+            const counts: Record<string, number> = {};
+            selectedUpsellOptions.forEach(opt => {
+                counts[opt] = (counts[opt] || 0) + 1;
+            });
+            const formattedUpsell = Object.entries(counts)
+                .map(([opt, count]) => (count > 1 ? `${count}x ${opt}` : opt))
+                .join(', ');
+            cartSelectedOptions.push({
+                groupTitle: `🎁 ${initialPizza.activePromotion.upsellTitle || 'Oferta'}`,
+                optionName: formattedUpsell || initialPizza.activePromotion.upsellTitle || 'Adicional promocional',
+                price: Number(initialPizza.activePromotion.upsellPrice) || 0
+            });
+        }
+
+        const sortedHalfIds = secondHalf ? [firstHalf.id, secondHalf.id].sort() : [firstHalf.id];
+        const sortedAddonIds = Array.from(selectedAddonIds).sort();
+        const optionKey = cartSelectedOptions.map(o => `${o.groupTitle}:${o.optionName}`).sort().join('|');
+        const cartId = `pizza-${sortedHalfIds.join('-')}_size-${selectedSize.name}_addons-${sortedAddonIds.join('-')}_options-${optionKey}`;
 
         const customizedPizza: CartItem = {
             id: cartId,
@@ -259,6 +302,7 @@ const PizzaCustomizationModal: React.FC<PizzaCustomizationModalProps> = ({
                         onToggle={setUpsellSelected}
                         selectedOptions={selectedUpsellOptions}
                         onToggleOption={handleUpsellOptionToggle}
+                        onChangeOptionQuantity={handleUpsellOptionQuantityChange}
                     />
 
                     {initialPizza.sizes && initialPizza.sizes.length > 0 && (

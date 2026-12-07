@@ -106,11 +106,52 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
     });
     const [isSavingTaxRate, setIsSavingTaxRate] = useState<boolean>(false);
 
+    // Credenciais Focus NFe & Dados Fiscais editáveis diretamente na aba Nota fiscal
+    const [showCredentialsPanel, setShowCredentialsPanel] = useState<boolean>(false);
+    const [credEnableFiscal, setCredEnableFiscal] = useState<boolean>(Boolean(restaurant?.enableFiscal));
+    const [credFiscalEnv, setCredFiscalEnv] = useState<'producao' | 'homologacao'>(
+        restaurant?.fiscalEnv === 'producao' ? 'producao' : 'homologacao'
+    );
+    const [credTokenProd, setCredTokenProd] = useState<string>(restaurant?.focusNfeTokenProducao || '');
+    const [credTokenHomol, setCredTokenHomologacao] = useState<string>(restaurant?.focusNfeTokenHomologacao || '');
+    const [credCnpj, setCredCnpj] = useState<string>(restaurant?.cnpj || '');
+    const [credIe, setCredIe] = useState<string>(restaurant?.ie || '');
+    const [credCscId, setCredCscId] = useState<string>(restaurant?.fiscalCscId || '000001');
+    const [credCsc, setCredCsc] = useState<string>(restaurant?.fiscalCsc || '');
+    const [showProdToken, setShowProdToken] = useState<boolean>(false);
+    const [showHomolToken, setShowHomolToken] = useState<boolean>(false);
+    const [showCscCode, setShowCscCode] = useState<boolean>(false);
+    const [isSavingCredentials, setIsSavingCredentials] = useState<boolean>(false);
+    const [isTestingToken, setIsTestingToken] = useState<boolean>(false);
+    const [tokenTestResult, setTokenTestResult] = useState<{ success: boolean; message: string } | null>(null);
+
     useEffect(() => {
         if (restaurant?.fiscalTaxRate !== undefined && restaurant?.fiscalTaxRate !== null) {
             setTaxRateInput(String(restaurant.fiscalTaxRate));
         }
     }, [restaurant?.fiscalTaxRate]);
+
+    useEffect(() => {
+        setCredEnableFiscal(Boolean(restaurant?.enableFiscal));
+        setCredFiscalEnv(restaurant?.fiscalEnv === 'producao' ? 'producao' : 'homologacao');
+        setCredTokenProd(restaurant?.focusNfeTokenProducao || '');
+        setCredTokenHomologacao(restaurant?.focusNfeTokenHomologacao || '');
+        setCredCnpj(restaurant?.cnpj || '');
+        setCredIe(restaurant?.ie || '');
+        setCredCscId(restaurant?.fiscalCscId || '000001');
+        setCredCsc(restaurant?.fiscalCsc || '');
+        setTokenTestResult(null);
+    }, [
+        restaurant?.id,
+        restaurant?.enableFiscal,
+        restaurant?.fiscalEnv,
+        restaurant?.focusNfeTokenProducao,
+        restaurant?.focusNfeTokenHomologacao,
+        restaurant?.cnpj,
+        restaurant?.ie,
+        restaurant?.fiscalCscId,
+        restaurant?.fiscalCsc,
+    ]);
 
     const loadMonthlyOrders = useCallback(async () => {
         if (!restaurantId) {
@@ -323,6 +364,96 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
             });
         } finally {
             setIsSavingTaxRate(false);
+        }
+    };
+
+    const handleTestFocusToken = async () => {
+        const activeToken = (credFiscalEnv === 'producao' ? credTokenProd : credTokenHomol).trim();
+        if (!activeToken) {
+            addToast({
+                message: `Preencha o Token Focus NFe de ${credFiscalEnv === 'producao' ? 'Produção' : 'Homologação'} antes de testar.`,
+                type: 'warning',
+            });
+            return;
+        }
+        setIsTestingToken(true);
+        setTokenTestResult(null);
+        try {
+            const response = await fetch('/api/fiscal/test-focus-token', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    apiKey: activeToken,
+                    ambiente: credFiscalEnv,
+                    cnpj: credCnpj.replace(/\D/g, '') || undefined,
+                }),
+            });
+            const textResp = await response.text();
+            let data: any = {};
+            try {
+                data = textResp ? JSON.parse(textResp) : {};
+            } catch {
+                data = { error: textResp };
+            }
+            if (response.ok && data.success) {
+                const msg = data.message || 'Conexão Focus NFe & SEFAZ validada com sucesso!';
+                setTokenTestResult({ success: true, message: msg });
+                addToast({ message: msg, type: 'success' });
+            } else {
+                const msg = data.error || data.mensagem || 'Token Focus NFe inválido para o ambiente selecionado.';
+                setTokenTestResult({ success: false, message: msg });
+                addToast({ message: msg, type: 'error' });
+            }
+        } catch (err: any) {
+            const msg = err?.message || 'Erro de rede ao testar o token na Focus NFe.';
+            setTokenTestResult({ success: false, message: msg });
+            addToast({ message: msg, type: 'error' });
+        } finally {
+            setIsTestingToken(false);
+        }
+    };
+
+    const handleSaveFiscalCredentials = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!restaurantId) return;
+
+        const cleanCnpj = credCnpj.replace(/\D/g, '');
+        if (credEnableFiscal && cleanCnpj.length !== 14) {
+            addToast({ message: 'Informe um CNPJ válido com 14 dígitos para habilitar a NFC-e.', type: 'warning' });
+            return;
+        }
+        if (credEnableFiscal && !credIe.trim()) {
+            addToast({ message: 'Informe a Inscrição Estadual (I.E.) do restaurante.', type: 'warning' });
+            return;
+        }
+
+        setIsSavingCredentials(true);
+        try {
+            const updated = await updateRestaurant(Number(restaurantId), {
+                enableFiscal: credEnableFiscal,
+                fiscalEnv: credFiscalEnv,
+                focusNfeTokenProducao: credTokenProd.trim(),
+                focusNfeTokenHomologacao: credTokenHomol.trim(),
+                cnpj: credCnpj.trim(),
+                ie: credIe.trim(),
+                fiscalCscId: credCscId.trim() || '000001',
+                fiscalCsc: credCsc.trim(),
+            });
+            if (onUpdateRestaurant) {
+                onUpdateRestaurant(updated);
+            }
+            addToast({
+                message: 'Token Focus NFe e credenciais fiscais salvos com sucesso!',
+                type: 'success',
+            });
+            setShowCredentialsPanel(false);
+        } catch (err: any) {
+            addToast({
+                message: `Erro ao salvar credenciais fiscais: ${err?.message || 'Tente novamente.'}`,
+                type: 'error',
+            });
+        } finally {
+            setIsSavingCredentials(false);
         }
     };
 
@@ -884,23 +1015,243 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                     >
                         🔄 Atualizar
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowCredentialsPanel(v => !v)}
+                        className={`px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                            showCredentialsPanel
+                                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                                : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                        }`}
+                        title="Configurar Token Focus NFe, CSC, CNPJ e Ambiente SEFAZ"
+                    >
+                        🔑 Token Focus NFe &amp; CSC
+                    </button>
                 </div>
             </div>
 
             {(!restaurant?.enableFiscal || !hasApiCredentials || !restaurant?.cnpj) && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
-                    <span className="text-base">⚠️</span>
-                    <div>
-                        <span className="font-black">Aviso de Configuração Fiscal: </span>
-                        {!restaurant?.enableFiscal
-                            ? 'O módulo fiscal ainda está desativado na Configuração Fiscal do Super Admin GuaraFood. '
-                            : ''}
-                        {!restaurant?.cnpj ? 'CNPJ do restaurante não preenchido. ' : ''}
-                        {!hasApiCredentials
-                            ? `Token Focus NFe de ${isProd ? 'Produção' : 'Homologação'} não cadastrado — solicite ao administrador GuaraFood a configuração na aba Configuração Fiscal antes de transmitir.`
-                            : ''}
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                        <span className="text-base shrink-0">⚠️</span>
+                        <div>
+                            <span className="font-black">Aviso de Configuração Fiscal: </span>
+                            {!restaurant?.enableFiscal
+                                ? 'O módulo fiscal ainda está desativado. '
+                                : ''}
+                            {!restaurant?.cnpj ? 'CNPJ do restaurante não preenchido. ' : ''}
+                            {!hasApiCredentials
+                                ? `Token Focus NFe de ${isProd ? 'Produção' : 'Homologação'} não cadastrado — informe o token antes de transmitir.`
+                                : ''}
+                        </div>
                     </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowCredentialsPanel(true)}
+                        className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
+                    >
+                        🔑 Configurar Token Agora
+                    </button>
                 </div>
+            )}
+
+            {showCredentialsPanel && (
+                <form
+                    onSubmit={handleSaveFiscalCredentials}
+                    className="bg-white border-2 border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 animate-fadeIn"
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div>
+                            <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                                <span>🔑</span>
+                                <span>Token Focus NFe &amp; Credenciais SEFAZ</span>
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                                Cole os tokens da API Focus NFe, CSC e dados fiscais do restaurante para liberar a emissão de NFC-e.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowCredentialsPanel(false)}
+                            className="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                            Fechar
+                        </button>
+                    </div>
+
+                    <label className="flex items-center justify-between cursor-pointer p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200">
+                        <div>
+                            <span className="text-xs font-black uppercase tracking-wider text-emerald-950 block">
+                                Ativar Emissão de NFC-e (Focus NFe)
+                            </span>
+                            <span className="text-[11px] text-emerald-800 block">
+                                Habilita emissão de notas fiscais, impressão de DANFE e envio para a SEFAZ.
+                            </span>
+                        </div>
+                        <div className="relative shrink-0 ml-4">
+                            <input
+                                type="checkbox"
+                                checked={credEnableFiscal}
+                                onChange={(e) => setCredEnableFiscal(e.target.checked)}
+                                className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600" />
+                        </div>
+                    </label>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className={`p-3.5 rounded-xl border ${credFiscalEnv === 'producao' ? 'bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className="flex justify-between items-center mb-1.5">
+                                <label className="block text-xs font-black text-emerald-900 uppercase tracking-wider">
+                                    Token Focus NFe — Produção
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowProdToken(v => !v)}
+                                    className="text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer"
+                                >
+                                    {showProdToken ? 'Ocultar' : 'Exibir'}
+                                </button>
+                            </div>
+                            <input
+                                type={showProdToken ? 'text' : 'password'}
+                                value={credTokenProd}
+                                onChange={(e) => setCredTokenProd(e.target.value)}
+                                placeholder="Cole o Token de PRODUÇÃO da Focus NFe"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                            />
+                        </div>
+
+                        <div className={`p-3.5 rounded-xl border ${credFiscalEnv === 'homologacao' ? 'bg-amber-50/40 border-amber-300 ring-1 ring-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className="flex justify-between items-center mb-1.5">
+                                <label className="block text-xs font-black text-amber-900 uppercase tracking-wider">
+                                    Token Focus NFe — Homologação (Testes)
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowHomolToken(v => !v)}
+                                    className="text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer"
+                                >
+                                    {showHomolToken ? 'Ocultar' : 'Exibir'}
+                                </button>
+                            </div>
+                            <input
+                                type={showHomolToken ? 'text' : 'password'}
+                                value={credTokenHomol}
+                                onChange={(e) => setCredTokenHomologacao(e.target.value)}
+                                placeholder="Cole o Token de HOMOLOGAÇÃO da Focus NFe"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div>
+                            <label className="block text-[11px] font-black text-slate-700 uppercase mb-1">
+                                Ambiente SEFAZ
+                            </label>
+                            <select
+                                value={credFiscalEnv}
+                                onChange={(e) => setCredFiscalEnv(e.target.value as 'producao' | 'homologacao')}
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none"
+                            >
+                                <option value="producao">Produção (Validade Fiscal)</option>
+                                <option value="homologacao">Homologação (Testes)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-black text-slate-700 uppercase mb-1">
+                                CNPJ
+                            </label>
+                            <input
+                                type="text"
+                                value={credCnpj}
+                                onChange={(e) => setCredCnpj(e.target.value)}
+                                placeholder="00.000.000/0001-00"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-black text-slate-700 uppercase mb-1">
+                                Inscrição Estadual (I.E.)
+                            </label>
+                            <input
+                                type="text"
+                                value={credIe}
+                                onChange={(e) => setCredIe(e.target.value)}
+                                placeholder="Ex: 001234567"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-black text-slate-700 uppercase mb-1">
+                                ID do Token (IdCSC)
+                            </label>
+                            <input
+                                type="text"
+                                value={credCscId}
+                                onChange={(e) => setCredCscId(e.target.value)}
+                                placeholder="000001"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+
+                        <div>
+                            <div className="flex justify-between items-center mb-1">
+                                <label className="block text-[11px] font-black text-slate-700 uppercase">
+                                    Código CSC
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCscCode(v => !v)}
+                                    className="text-[10px] text-indigo-700 font-bold hover:underline cursor-pointer"
+                                >
+                                    {showCscCode ? 'Ocultar' : 'Exibir'}
+                                </button>
+                            </div>
+                            <input
+                                type={showCscCode ? 'text' : 'password'}
+                                value={credCsc}
+                                onChange={(e) => setCredCsc(e.target.value)}
+                                placeholder="Código CSC SEFAZ"
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    {tokenTestResult && (
+                        <div className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                            tokenTestResult.success
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                : 'bg-red-50 border-red-200 text-red-900'
+                        }`}>
+                            <span>{tokenTestResult.success ? '✅' : '❌'}</span>
+                            <span>{tokenTestResult.message}</span>
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={handleTestFocusToken}
+                            disabled={isTestingToken}
+                            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all disabled:opacity-50 cursor-pointer"
+                        >
+                            {isTestingToken ? '⏳ Validando Token...' : '⚡ Testar Token Focus NFe'}
+                        </button>
+
+                        <button
+                            type="submit"
+                            disabled={isSavingCredentials || !restaurantId}
+                            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+                        >
+                            {isSavingCredentials ? '⏳ Salvando...' : '💾 Salvar Token & Credenciais Fiscais'}
+                        </button>
+                    </div>
+                </form>
             )}
 
             {/* KPIs do Mês */}

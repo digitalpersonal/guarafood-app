@@ -30,6 +30,7 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
             setIsLoading(true);
             setNotes('');
             setSelectedAddonIds(new Set());
+            setSelectedOptions({});
             Promise.all([
                 fetchMenuForRestaurant(restaurant.id),
                 fetchAddonsForRestaurant(restaurant.id)
@@ -150,8 +151,6 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
         ? selectedItemIds.length === 1 
         : totalParticipatingCount === maxSelections;
 
-    const isItemsValid = participatingItems.length === 0 || isParticipatingValid;
-
     const selectedItems = useMemo(() => {
         return participatingItems.filter(i => selectedItemIds.includes(i.id));
     }, [participatingItems, selectedItemIds]);
@@ -170,8 +169,8 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
             groups = JSON.parse(JSON.stringify(promo.optionGroups));
         }
 
-        // Se houver itens participantes, removemos grupos de sabor/esfiha/pizza gerados automaticamente, pois os itens participantes já são exibidos com fotos e quantidades/seleção no topo
-        if (participatingItems.length > 0) {
+        // Se houver itens participantes COM seleção múltipla no topo (maxSelections > 1), removemos grupos duplicados de sabor/esfiha/pizza pois o passo 1 já permite escolher quantidades por sabor
+        if (participatingItems.length > 0 && maxSelections > 1) {
             groups = groups.map(g => {
                 const titleLower = g.title.toLowerCase();
                 if ((titleLower.includes('sabor') || titleLower.includes('sabores') || titleLower.includes('esfiha') || titleLower.includes('pizza') || titleLower.includes('6')) && !titleLower.includes('borda')) {
@@ -270,6 +269,17 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
 
         return groups;
     }, [promo, selectedItem, participatingItems, maxSelections]);
+
+    const hasPromoMultiQtyFlavorGroup = useMemo(() => {
+        if (!promo?.optionGroups || promo.optionGroups.length === 0) return false;
+        return currentOptionGroups.some(g => {
+            const titleLower = (g.title || '').toLowerCase();
+            return !titleLower.includes('borda') && (Boolean(g.allowQuantityPerOption) || g.maxSelections > 1);
+        });
+    }, [promo?.optionGroups, currentOptionGroups]);
+
+    const showParticipatingPicker = participatingItems.length > 0 && !(maxSelections === 1 && hasPromoMultiQtyFlavorGroup);
+    const isItemsValid = !showParticipatingPicker || isParticipatingValid;
 
     // Parse sizes safely
     const currentSizes: SizeOption[] = useMemo(() => {
@@ -461,7 +471,7 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
         if (!restaurant) return;
 
         if (!isItemsValid) {
-            addToast({ message: `Por favor, selecione exatamente ${requiredCount} opções participantes.`, type: 'warning' });
+            addToast({ message: `Por favor, selecione exatamente ${maxSelections > 1 ? maxSelections : requiredCount} ${maxSelections > 1 ? 'opções participantes' : 'opção participante'}.`, type: 'warning' });
             return;
         }
 
@@ -503,7 +513,7 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
             }
         });
 
-        if (participatingItems.length > 0 && maxSelections > 1) {
+        if (showParticipatingPicker && participatingItems.length > 0 && maxSelections > 1) {
             Object.entries(participatingCounts).forEach(([optName, count]) => {
                 if (count > 0) {
                     cartSelectedOptions.unshift({
@@ -513,7 +523,7 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
                     });
                 }
             });
-        } else if (participatingItems.length > 0 && maxSelections === 1 && selectedItems.length > 0) {
+        } else if (showParticipatingPicker && participatingItems.length > 0 && maxSelections === 1 && selectedItems.length > 0) {
             cartSelectedOptions.unshift({
                 groupTitle: 'Sabor',
                 optionName: selectedItems[0].name,
@@ -534,9 +544,9 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
         const optionsSummary = cartSelectedOptions.map(o => `${o.groupTitle}: ${o.optionName}`).join(' | ');
         const optionKey = cartSelectedOptions.map(o => `${o.groupTitle}:${o.optionName}`).sort().join('-');
 
-        const itemNameSuffix = selectedItems.length > 0 && maxSelections === 1
+        const itemNameSuffix = showParticipatingPicker && selectedItems.length > 0 && maxSelections === 1
             ? ` (${selectedItems.map(i => i.name).join(', ')})`
-            : (participatingItems.length > 0 && maxSelections > 1
+            : (showParticipatingPicker && participatingItems.length > 0 && maxSelections > 1
                 ? ` (${Object.entries(participatingCounts).filter(([_, c]) => c > 0).map(([n, c]) => `${c}x ${n}`).join(', ')})`
                 : '');
 
@@ -638,7 +648,7 @@ export const FeaturedPromoModal: React.FC<FeaturedPromoModalProps> = ({ isOpen, 
                     </div>
 
                     {/* Step 1: Escolha dos itens participantes e quantidades por sabor */}
-                    {participatingItems.length > 0 && (
+                    {showParticipatingPicker && (
                         <div className="space-y-3">
                             <div className="flex justify-between items-center">
                                 <label className="block text-sm font-bold text-gray-800">

@@ -198,7 +198,7 @@ const AdminDashboard: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       },
       {
         id: 'fiscal-config',
-        label: 'Credenciais Focus NFe',
+        label: 'Configuração Fiscal (Tokens)',
         group: 'primary',
         description: 'Cadastre tokens Focus NFe (Produção/Homologação), CSC, ID CSC, CNPJ e Inscrição Estadual por loja.',
         usageFooter: {
@@ -744,7 +744,7 @@ const AdminDashboard: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           />
         );
       case 'fiscal-config':
-        return <FiscalConfigModule onOpenGuide={() => setSettingsTab('fiscal-guide')} />;
+        return <FiscalConfigModule initialRestaurantId={selectedRestaurant?.id} onOpenGuide={() => setSettingsTab('fiscal-guide')} />;
       case 'fiscal-accountant':
         return (
           <AccountantFiscalView

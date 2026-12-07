@@ -55,23 +55,42 @@ const GenericCustomizationModal: React.FC<GenericCustomizationModalProps> = ({
         setNotes('');
         setIsAdding(false);
         setUpsellSelected(false);
-        setSelectedUpsellOptions(initialItem.activePromotion?.upsellOptions?.[0] ? [initialItem.activePromotion.upsellOptions[0]] : []);
+        const upsellMax = initialItem.activePromotion?.upsellMaxSelections || 1;
+        setSelectedUpsellOptions(
+            upsellMax === 1 && initialItem.activePromotion?.upsellOptions?.[0]
+                ? [initialItem.activePromotion.upsellOptions[0]]
+                : []
+        );
     }, [initialItem, isOpen]);
 
     const handleUpsellOptionToggle = (opt: string) => {
         const max = initialItem.activePromotion?.upsellMaxSelections || 1;
         setSelectedUpsellOptions(prev => {
+            if (max === 1) {
+                return [opt];
+            }
             if (prev.includes(opt)) {
                 return prev.filter(o => o !== opt);
-            } else {
-                if (max === 1) {
-                    return [opt];
-                }
-                if (prev.length >= max) {
-                    return prev;
-                }
+            }
+            if (prev.length >= max) {
+                return prev;
+            }
+            return [...prev, opt];
+        });
+    };
+
+    const handleUpsellOptionQuantityChange = (opt: string, delta: number) => {
+        const max = initialItem.activePromotion?.upsellMaxSelections || 1;
+        setSelectedUpsellOptions(prev => {
+            if (delta > 0) {
+                if (prev.length >= max) return prev;
                 return [...prev, opt];
             }
+            const idx = prev.lastIndexOf(opt);
+            if (idx === -1) return prev;
+            const next = [...prev];
+            next.splice(idx, 1);
+            return next;
         });
     };
 
@@ -170,8 +189,15 @@ const GenericCustomizationModal: React.FC<GenericCustomizationModalProps> = ({
     };
 
     const isAllValid = () => {
-        if (!initialItem.optionGroups) return true;
-        return initialItem.optionGroups.every(isGroupValid);
+        const groupsValid = !initialItem.optionGroups || initialItem.optionGroups.every(isGroupValid);
+        const upsellOptions = initialItem.activePromotion?.upsellOptions || [];
+        const upsellValid = !(
+            upsellSelected &&
+            initialItem.activePromotion?.discountType === 'UPSELL' &&
+            upsellOptions.length > 0 &&
+            selectedUpsellOptions.length === 0
+        );
+        return groupsValid && upsellValid;
     };
     
     const handleAddToCartClick = () => {
@@ -214,9 +240,16 @@ const GenericCustomizationModal: React.FC<GenericCustomizationModalProps> = ({
         });
 
         if (upsellSelected && initialItem.activePromotion?.discountType === 'UPSELL') {
+            const counts: Record<string, number> = {};
+            selectedUpsellOptions.forEach(opt => {
+                counts[opt] = (counts[opt] || 0) + 1;
+            });
+            const formattedUpsell = Object.entries(counts)
+                .map(([opt, count]) => (count > 1 ? `${count}x ${opt}` : opt))
+                .join(', ');
             cartSelectedOptions.push({
                 groupTitle: `🎁 ${initialItem.activePromotion.upsellTitle || 'Oferta'}`,
-                optionName: selectedUpsellOptions.join(', '),
+                optionName: formattedUpsell || initialItem.activePromotion.upsellTitle || 'Adicional promocional',
                 price: Number(initialItem.activePromotion.upsellPrice) || 0
             });
         }
@@ -269,6 +302,7 @@ const GenericCustomizationModal: React.FC<GenericCustomizationModalProps> = ({
                         onToggle={setUpsellSelected}
                         selectedOptions={selectedUpsellOptions}
                         onToggleOption={handleUpsellOptionToggle}
+                        onChangeOptionQuantity={handleUpsellOptionQuantityChange}
                     />
 
                     {initialItem.sizes && initialItem.sizes.length > 0 && (

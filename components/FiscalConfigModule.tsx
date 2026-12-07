@@ -7,9 +7,10 @@ import FiscalSetupGuide from './FiscalSetupGuide';
 
 interface FiscalConfigModuleProps {
     onOpenGuide?: () => void;
+    initialRestaurantId?: number | null;
 }
 
-export const FiscalConfigModule: React.FC<FiscalConfigModuleProps> = ({ onOpenGuide }) => {
+export const FiscalConfigModule: React.FC<FiscalConfigModuleProps> = ({ onOpenGuide, initialRestaurantId }) => {
     const { currentUser } = useAuth();
     const { addToast } = useNotification();
     const [showInlineGuide, setShowInlineGuide] = useState<boolean>(false);
@@ -71,9 +72,11 @@ export const FiscalConfigModule: React.FC<FiscalConfigModuleProps> = ({ onOpenGu
                 if (!isMounted) return;
                 setRestaurants(list);
 
-                const defaultId = currentUser?.restaurantId
-                    ? Number(currentUser.restaurantId)
-                    : (list.length > 0 ? list[0].id : null);
+                const preferredId = initialRestaurantId || currentUser?.restaurantId || null;
+                const defaultId =
+                    preferredId && list.some(r => r.id === Number(preferredId))
+                        ? Number(preferredId)
+                        : (list.length > 0 ? list[0].id : null);
 
                 if (defaultId) {
                     setSelectedRestaurantId(defaultId);
@@ -92,7 +95,7 @@ export const FiscalConfigModule: React.FC<FiscalConfigModuleProps> = ({ onOpenGu
 
         load();
         return () => { isMounted = false; };
-    }, [currentUser]);
+    }, [currentUser, initialRestaurantId]);
 
     const handleSelectRestaurant = (id: number) => {
         setSelectedRestaurantId(id);
