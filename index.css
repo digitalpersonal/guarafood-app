@@ -10,6 +10,15 @@ body {
   overscroll-behavior-y: contain;
 }
 
+.font-dashboard {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-dashboard-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .pb-safe {
   padding-bottom: var(--sab);
 }

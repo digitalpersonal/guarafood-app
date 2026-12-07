@@ -749,15 +749,22 @@ export const deleteRestaurant = async (id: number, permanent: boolean = false): 
 // ==============================================================================
 
 export const fetchAllOrdersAdmin = async (): Promise<Order[]> => {
-    const { data, error } = await supabase
-        .from('orders')
-        .select('*, restaurants!inner(active)')
-        .eq('restaurants.active', true)
-        .order('timestamp', { ascending: false, nullsFirst: false })
-        .limit(5000); // Increased limit for global admin stats
-    
-    handleSupabaseError({ error, customMessage: 'Failed to fetch all orders for admin' });
-    return (data || []).map(normalizeOrder);
+    try {
+        const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .order('timestamp', { ascending: false, nullsFirst: false })
+            .limit(1000);
+        
+        if (error) {
+            console.warn("fetchAllOrdersAdmin warning:", error);
+            return [];
+        }
+        return (data || []).map(normalizeOrder);
+    } catch (err) {
+        console.warn("fetchAllOrdersAdmin exception:", err);
+        return [];
+    }
 };
 
 export const fetchFiscalOrdersAdmin = async (): Promise<Order[]> => {
