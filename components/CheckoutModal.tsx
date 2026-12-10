@@ -171,6 +171,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
     const [pixData, setPixData] = useState<{ qrCode: string; qrCodeBase64: string } | null>(null);
     const [pixError, setPixError] = useState<string | null>(null);
     const [isManualPix, setIsManualPix] = useState(false);
+    const [activePixOrderId, setActivePixOrderId] = useState<string | null>(null);
     const [mpCheckoutUrl, setMpCheckoutUrl] = useState<string | null>(null);
     const [cardProError, setCardProError] = useState<string | null>(null);
     const [countdown, setCountdown] = useState(300);
@@ -178,6 +179,8 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
     const pixChannelRef = useRef<any>(null);
     const pixPollingRef = useRef<number | null>(null);
     const mpRedirectTimerRef = useRef<number | null>(null);
+    const whatsappTriggeredRef = useRef(false);
+    const pixVerifiedRef = useRef(false);
     const [couponCodeInput, setCouponCodeInput] = useState('');
     const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
@@ -293,12 +296,16 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
         setPaymentMethod(''); // FIX: Inicia vazio para forçar escolha do cliente
         setChangeFor('');
         setIsSubmitting(false);
+        isSubmittingRef.current = false;
         setCouponCodeInput('');
         setAppliedCoupon(null);
         setFormError(null);
         setPixData(null);
         setPixError(null);
         setIsManualPix(false);
+        setActivePixOrderId(null);
+        whatsappTriggeredRef.current = false;
+        pixVerifiedRef.current = false;
         setMpCheckoutUrl(null);
         setCardProError(null);
         setWantsSachets(false); 
@@ -461,39 +468,24 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
             if (response.data && response.data.error) throw new Error(response.data.error);
 
             const { orderId, qrCode, qrCodeBase64 } = response.data;
+            pixVerifiedRef.current = false;
             setPixData({ qrCode, qrCodeBase64 });
+            setActivePixOrderId(orderId);
             setCurrentStep('PIX_PAYMENT');
             persistOrderIdGlobally(orderId);
 
             countdownIntervalRef.current = window.setInterval(() => {
                 setCountdown(prev => {
                     if (prev <= 1) {
-                        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-                        if (pixPollingRef.current) clearInterval(pixPollingRef.current);
-                        setPixError("Tempo esgotado.");
+                        if (countdownIntervalRef.current) {
+                            clearInterval(countdownIntervalRef.current);
+                            countdownIntervalRef.current = null;
+                        }
                         return 0;
                     }
                     return prev - 1;
                 });
             }, 1000);
-
-            const handlePaymentSuccess = (updatedOrder: any) => {
-                if (pixChannelRef.current) { 
-                    try { pixChannelRef.current.unsubscribe(); } catch(e) {}
-                    pixChannelRef.current = null; 
-                }
-                if (countdownIntervalRef.current) {
-                    clearInterval(countdownIntervalRef.current);
-                    countdownIntervalRef.current = null;
-                }
-                if (pixPollingRef.current) {
-                    clearInterval(pixPollingRef.current);
-                    pixPollingRef.current = null;
-                }
-                setSuccessfulOrder(normalizeOrder(updatedOrder));
-                setCurrentStep('SUCCESS');
-                clearCart();
-            };
 
             const channel = supabase.channel(`order-status:${orderId}`);
             pixChannelRef.current = channel;
@@ -501,28 +493,14 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                 (payload) => {
                     const updatedOrder = payload.new;
                     if (updatedOrder.status === 'Novo Pedido' || updatedOrder.payment_status === 'paid' || (updatedOrder.status !== 'Aguardando Pagamento' && updatedOrder.status !== 'Cancelado')) {
-                        handlePaymentSuccess(updatedOrder);
+                        promotePixToSuccess(updatedOrder);
                     }
                 }
             ).subscribe();
 
             // Polling de backup a cada 3 segundos
-            pixPollingRef.current = window.setInterval(async () => {
-                try {
-                    const { data, error } = await supabase
-                        .from('orders')
-                        .select('*')
-                        .eq('id', orderId)
-                        .maybeSingle();
-
-                    if (!error && data) {
-                        if (data.status === 'Novo Pedido' || data.payment_status === 'paid' || (data.status !== 'Aguardando Pagamento' && data.status !== 'Cancelado')) {
-                            handlePaymentSuccess(data);
-                        }
-                    }
-                } catch (e) {
-                    console.error("Error polling Pix status:", e);
-                }
+            pixPollingRef.current = window.setInterval(() => {
+                verifyAndPromotePixOrder(orderId);
             }, 3000);
 
         } catch (err: any) {
@@ -751,14 +729,125 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
         else await handlePayOnDelivery(orderData);
     };
 
+    const promotePixToSuccess = (updatedOrder: any) => {
+        if (pixVerifiedRef.current) return;
+        pixVerifiedRef.current = true;
+        if (pixChannelRef.current) {
+            try { pixChannelRef.current.unsubscribe(); } catch {}
+            pixChannelRef.current = null;
+        }
+        if (countdownIntervalRef.current) {
+            clearInterval(countdownIntervalRef.current);
+            countdownIntervalRef.current = null;
+        }
+        if (pixPollingRef.current) {
+            clearInterval(pixPollingRef.current);
+            pixPollingRef.current = null;
+        }
+        setSuccessfulOrder(normalizeOrder(updatedOrder));
+        setCurrentStep('SUCCESS');
+        clearCart();
+    };
+
+    const verifyAndPromotePixOrder = async (orderId: string) => {
+        if (pixVerifiedRef.current) return;
+        try {
+            const { data, error } = await supabase
+                .from('orders')
+                .select('*')
+                .eq('id', orderId)
+                .maybeSingle();
+
+            if (!error && data) {
+                if (data.status === 'Novo Pedido' || data.payment_status === 'paid' || (data.status !== 'Aguardando Pagamento' && data.status !== 'Cancelado')) {
+                    promotePixToSuccess(data);
+                    return;
+                }
+
+                // Fallback ativo caso o webhook do Mercado Pago atrase ou não dispare a tempo
+                if (data.payment_id && restaurant.selectedPaymentGateway !== 'asaas') {
+                    try {
+                        const verifyRes = await supabase.functions.invoke('create-payment', {
+                            body: {
+                                action: 'verify',
+                                restaurantId: restaurant.id,
+                                orderId,
+                                paymentId: data.payment_id
+                            }
+                        });
+                        if (verifyRes.data?.verified) {
+                            const { data: refreshed } = await supabase
+                                .from('orders')
+                                .select('*')
+                                .eq('id', orderId)
+                                .maybeSingle();
+                            if (refreshed) {
+                                promotePixToSuccess(refreshed);
+                                return;
+                            }
+                        }
+                    } catch (verifyErr) {
+                        console.warn("Aviso ao verificar Pix no Mercado Pago:", verifyErr);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("Error checking Pix status:", e);
+        }
+    };
+
+    useEffect(() => {
+        if (!isOpen || currentStep !== 'PIX_PAYMENT' || isManualPix || !activePixOrderId) return;
+        const onReturnToTab = () => {
+            if (document.visibilityState === 'visible') {
+                verifyAndPromotePixOrder(activePixOrderId);
+            }
+        };
+        window.addEventListener('focus', onReturnToTab);
+        document.addEventListener('visibilitychange', onReturnToTab);
+        return () => {
+            window.removeEventListener('focus', onReturnToTab);
+            document.removeEventListener('visibilitychange', onReturnToTab);
+        };
+    }, [isOpen, currentStep, isManualPix, activePixOrderId]);
+
+    useEffect(() => {
+        if (!isOpen || currentStep !== 'SUCCESS') return;
+        const onReturnFromWhatsApp = () => {
+            if (whatsappTriggeredRef.current && document.visibilityState === 'visible') {
+                whatsappTriggeredRef.current = false;
+                window.dispatchEvent(new Event('guarafood:update-orders'));
+                window.dispatchEvent(new Event('guarafood:open-tracker'));
+                onClose();
+            }
+        };
+        window.addEventListener('focus', onReturnFromWhatsApp);
+        document.addEventListener('visibilitychange', onReturnFromWhatsApp);
+        return () => {
+            window.removeEventListener('focus', onReturnFromWhatsApp);
+            document.removeEventListener('visibilitychange', onReturnFromWhatsApp);
+        };
+    }, [isOpen, currentStep, onClose]);
+
     const handleBackFromPix = () => {
-        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-        if (pixPollingRef.current) clearInterval(pixPollingRef.current);
-        if (pixChannelRef.current) pixChannelRef.current.unsubscribe();
+        if (countdownIntervalRef.current) {
+            clearInterval(countdownIntervalRef.current);
+            countdownIntervalRef.current = null;
+        }
+        if (pixPollingRef.current) {
+            clearInterval(pixPollingRef.current);
+            pixPollingRef.current = null;
+        }
+        if (pixChannelRef.current) {
+            try { pixChannelRef.current.unsubscribe(); } catch {}
+            pixChannelRef.current = null;
+        }
         setCurrentStep('DETAILS');
         setPixData(null);
         setPixError(null);
         setIsManualPix(false);
+        setActivePixOrderId(null);
+        pixVerifiedRef.current = false;
     };
 
     const handleNextStep = (e: React.MouseEvent) => {
@@ -790,22 +879,40 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
         }
     };
 
-    const handleSuccessAction = () => {
-        if (successfulOrder) {
-            const customerMessage = `Olá, ${restaurant.name}! Recebi a confirmação "Seu pedido foi recebido!" no app.\n\nEstou enviando uma cópia aqui no WhatsApp para registro. Entendo que o acompanhamento oficial é 100% pelo GuaraFood.\n`;
-            const orderDetails = formatOrderDetailsForWhatsApp(successfulOrder);
-            const fullMessage = `${customerMessage}${orderDetails}`;
-            let cleanPhone = (restaurant.phone || '').replace(/\D/g, '');
-            if (cleanPhone.startsWith('55') && cleanPhone.length > 11) {
-                cleanPhone = cleanPhone.substring(2);
-            }
-            const whatsappUrl = `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(fullMessage)}`;
-            window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    const whatsappConfirmationText = useMemo(() => {
+        if (!successfulOrder) return '';
+        const customerMessage = `Olá, ${restaurant.name}! Recebi a confirmação "Seu pedido foi recebido!" no app.\n\nEstou enviando uma cópia aqui no WhatsApp para registro. Entendo que o acompanhamento oficial é 100% pelo GuaraFood.\n`;
+        const orderDetails = formatOrderDetailsForWhatsApp(successfulOrder);
+        return `${customerMessage}${orderDetails}`;
+    }, [successfulOrder, restaurant.name]);
+
+    const whatsappConfirmationUrl = useMemo(() => {
+        if (!successfulOrder || !whatsappConfirmationText) return null;
+        let cleanPhone = (restaurant.phone || successfulOrder.restaurantPhone || '').replace(/\D/g, '').replace(/^0+/, '');
+        if (cleanPhone.startsWith('55') && cleanPhone.length > 11) {
+            cleanPhone = cleanPhone.substring(2);
         }
-        
-        window.dispatchEvent(new Event('guarafood:update-orders'));
-        window.dispatchEvent(new Event('guarafood:open-tracker')); 
-        onClose();
+        if (cleanPhone.length < 10) return null;
+        return `https://api.whatsapp.com/send?phone=55${cleanPhone}&text=${encodeURIComponent(whatsappConfirmationText)}`;
+    }, [successfulOrder, whatsappConfirmationText, restaurant.phone]);
+
+    const handleSuccessAction = () => {
+        whatsappTriggeredRef.current = true;
+        setTimeout(() => {
+            if (!whatsappTriggeredRef.current) return;
+            whatsappTriggeredRef.current = false;
+            window.dispatchEvent(new Event('guarafood:update-orders'));
+            window.dispatchEvent(new Event('guarafood:open-tracker'));
+            onClose();
+        }, 180);
+    };
+
+    const handleCopyOrderSummary = () => {
+        if (!whatsappConfirmationText) return;
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(whatsappConfirmationText);
+            addToast({ message: 'Resumo do pedido copiado!', type: 'success' });
+        }
     };
 
     if (!isOpen) return null;
@@ -1175,11 +1282,13 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                                         <span className="text-sm">COPIAR CÓDIGO</span>
                                     </button>
 
-                                    <div className="flex flex-col items-center gap-1">
+                                    <div className="flex flex-col items-center gap-2 w-full">
                                         <p className="text-xl font-black text-gray-900 uppercase">R$ {Number(finalPriceWithFee).toFixed(2).replace('.', ',')}</p>
                                         <div className="bg-gray-100 px-3 py-1 rounded-full">
                                             <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                                Expira em: {Math.floor(countdown / 60)}:{(countdown % 60).toString().padStart(2, '0')}
+                                                {countdown > 0
+                                                    ? `Expira em: ${Math.floor(countdown / 60)}:${(countdown % 60).toString().padStart(2, '0')}`
+                                                    : 'QR Code expirado (verificando pagamento automaticamente)'}
                                             </span>
                                         </div>
                                     </div>
@@ -1264,14 +1373,14 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                 )}
 
                 {currentStep === 'SUCCESS' && (
-                    <div className="text-center flex flex-col items-center justify-center p-8 bg-emerald-50 h-full animate-fadeIn min-h-[400px]">
-                        <div className="relative mb-6">
+                    <div className="text-center flex flex-col items-center justify-center p-6 sm:p-8 bg-emerald-50 h-full overflow-y-auto animate-fadeIn min-h-[380px]">
+                        <div className="relative mb-5">
                             <div className="absolute inset-0 bg-emerald-200 rounded-full animate-ping scale-75 opacity-20"></div>
-                            <CheckCircleIcon className="w-24 h-24 text-emerald-600 relative z-10" />
+                            <CheckCircleIcon className="w-20 h-20 sm:w-24 sm:h-24 text-emerald-600 relative z-10" />
                         </div>
-                        <h2 className="text-3xl font-black text-emerald-900 uppercase tracking-tighter">Pedido Criado!</h2>
+                        <h2 className="text-2xl sm:text-3xl font-black text-emerald-900 uppercase tracking-tighter">Pedido Criado!</h2>
                         
-                        <div className="mt-4 bg-orange-100 border-2 border-orange-200 p-5 rounded-2xl w-full max-w-sm mb-8 relative overflow-hidden group">
+                        <div className="mt-4 bg-orange-100 border-2 border-orange-200 p-4 sm:p-5 rounded-2xl w-full max-w-sm mb-6 relative overflow-hidden group">
                            <div className="absolute top-0 left-0 w-1.5 h-full bg-orange-600"></div>
                            <p className="text-[10px] font-black text-orange-800 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
                              <span className="w-2 h-2 bg-orange-600 rounded-full animate-pulse"></span>
@@ -1282,15 +1391,40 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                            </p>
                         </div>
 
-                        <button 
-                            type="button" 
-                            onClick={handleSuccessAction} 
-                            className="w-full max-w-sm bg-green-600 text-white font-black py-5 px-8 rounded-2xl shadow-xl shadow-green-200 active:scale-95 transition-all text-lg uppercase tracking-tight flex items-center justify-center gap-3 hover:bg-green-700 animate-pulse transition-duration-1000"
-                            style={{ animation: 'pulse-grow 2s infinite' }}
-                        >
-                            <WhatsAppIcon className="w-8 h-8" />
-                            <span>CONFIRMAR NO WHATSAPP</span>
-                        </button>
+                        {whatsappConfirmationUrl ? (
+                            <a
+                                href={whatsappConfirmationUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={handleSuccessAction}
+                                className="w-full max-w-sm bg-green-600 text-white font-black py-4 sm:py-5 px-6 sm:px-8 rounded-2xl shadow-xl shadow-green-200 active:scale-95 transition-all text-base sm:text-lg uppercase tracking-tight flex items-center justify-center gap-3 hover:bg-green-700 no-underline"
+                                style={{ animation: 'pulse-grow 2s infinite' }}
+                            >
+                                <WhatsAppIcon className="w-8 h-8 flex-shrink-0" />
+                                <span>CONFIRMAR NO WHATSAPP</span>
+                            </a>
+                        ) : (
+                            <div className="w-full max-w-sm bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 font-bold space-y-3">
+                                <p>Este restaurante não cadastrou um número de WhatsApp válido, mas seu pedido já foi registrado no sistema.</p>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyOrderSummary}
+                                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-3 px-4 rounded-xl uppercase text-xs"
+                                >
+                                    Copiar Resumo do Pedido
+                                </button>
+                            </div>
+                        )}
+
+                        {whatsappConfirmationUrl && (
+                            <button
+                                type="button"
+                                onClick={handleCopyOrderSummary}
+                                className="mt-4 text-emerald-800 text-xs font-bold underline hover:text-emerald-950 transition-colors"
+                            >
+                                Ou copiar mensagem do pedido
+                            </button>
+                        )}
 
                         <button 
                             type="button" 
@@ -1299,7 +1433,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                                 window.dispatchEvent(new Event('guarafood:open-tracker')); 
                                 onClose();
                             }}
-                            className="mt-6 text-gray-400 text-xs font-black uppercase tracking-widest hover:text-gray-600 transition-colors py-2 px-4 rounded-lg"
+                            className="mt-4 text-gray-500 text-xs font-black uppercase tracking-widest hover:text-gray-700 transition-colors py-2 px-4 rounded-lg"
                         >
                             Pular e Acompanhar Pedido
                         </button>

@@ -35,6 +35,7 @@ const Cart: React.FC<{ restaurant?: Restaurant | null }> = ({ restaurant }) => {
     const cartButtonRef = useRef<HTMLButtonElement>(null);
     const [isCartOpen, setIsCartOpen] = useState(false);
     const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+    const [checkoutRestaurant, setCheckoutRestaurant] = useState<Restaurant | null>(null);
     
     const [activeNoteInputId, setActiveNoteInputId] = useState<string | null>(null);
 
@@ -82,26 +83,45 @@ const Cart: React.FC<{ restaurant?: Restaurant | null }> = ({ restaurant }) => {
             return;
         }
 
+        setCheckoutRestaurant(restaurant);
         setIsCheckoutOpen(true);
     };
 
+    const modalRestaurant = checkoutRestaurant || restaurant;
+    const checkoutModalElement = isCheckoutOpen && modalRestaurant ? (
+        <CheckoutModal 
+            isOpen={isCheckoutOpen} 
+            onClose={() => {
+                setIsCheckoutOpen(false);
+                setCheckoutRestaurant(null);
+                if (cartItems.length === 0) {
+                    setIsCartOpen(false);
+                }
+            }}
+            restaurant={modalRestaurant}
+        />
+    ) : null;
+
     if (totalItems === 0 && !isCartOpen) {
-        return null;
+        return checkoutModalElement;
     }
     
     if (!isCartOpen) {
         return (
-            <div className="fixed bottom-5 right-5 z-[101]">
-                <button
-                    ref={cartButtonRef}
-                    onClick={() => setIsCartOpen(true)}
-                    className={`bg-orange-600 text-white rounded-full shadow-lg p-4 flex items-center justify-center space-x-2 hover:bg-orange-700 transition-all duration-300 ${isBumping ? 'scale-125 rotate-12' : 'scale-100'}`}
-                    aria-label={`Abrir carrinho com ${totalItems} itens`}
-                >
-                    <CartIcon className="w-8 h-8"/>
-                    <span className={`absolute -top-1 -right-1 bg-white text-orange-600 rounded-full text-xs font-bold w-6 h-6 flex items-center justify-center border-2 border-orange-600 transition-transform duration-300 ${isBumping ? 'scale-110' : 'scale-100'}`}>{totalItems}</span>
-                </button>
-            </div>
+            <>
+                <div className="fixed bottom-5 right-5 z-[101]">
+                    <button
+                        ref={cartButtonRef}
+                        onClick={() => setIsCartOpen(true)}
+                        className={`bg-orange-600 text-white rounded-full shadow-lg p-4 flex items-center justify-center space-x-2 hover:bg-orange-700 transition-all duration-300 ${isBumping ? 'scale-125 rotate-12' : 'scale-100'}`}
+                        aria-label={`Abrir carrinho com ${totalItems} itens`}
+                    >
+                        <CartIcon className="w-8 h-8"/>
+                        <span className={`absolute -top-1 -right-1 bg-white text-orange-600 rounded-full text-xs font-bold w-6 h-6 flex items-center justify-center border-2 border-orange-600 transition-transform duration-300 ${isBumping ? 'scale-110' : 'scale-100'}`}>{totalItems}</span>
+                    </button>
+                </div>
+                {checkoutModalElement}
+            </>
         )
     }
 
@@ -275,13 +295,7 @@ const Cart: React.FC<{ restaurant?: Restaurant | null }> = ({ restaurant }) => {
                     )}
                 </div>
             </div>
-            {isCheckoutOpen && restaurant && (
-                <CheckoutModal 
-                    isOpen={isCheckoutOpen} 
-                    onClose={() => setIsCheckoutOpen(false)}
-                    restaurant={restaurant}
-                />
-            )}
+            {checkoutModalElement}
         </>
     );
 };

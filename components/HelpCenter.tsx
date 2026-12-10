@@ -1032,6 +1032,114 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ onBack, embedded = false }) => 
           </div>
         ),
       },
+      {
+        id: 'vendas-promocoes-fidelidade',
+        number: '14',
+        title: 'Estratégias de Vendas, Promoções e Fidelidade (Como Atrair Mais Pedidos)',
+        shortTitle: 'Vendas, Promoções & Fidelidade',
+        icon: '📈',
+        category: 'Vendas & Clientes',
+        badge: 'Playbook',
+        summary:
+          'Aprenda o passo a passo definitivo para usar promoções em destaque, ofertas upsell, programas de fidelidade e divulgação em redes sociais para lotar seu delivery e salão sem pagar comissões abusivas.',
+        keywords:
+          'vendas promocoes fidelidade atrair pedidos marketing cupom frete gratis combo upsell cashback instagram whatsapp link direto',
+        content: (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-500 p-6 sm:p-7 rounded-2xl text-white shadow-lg">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="bg-white/20 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Playbook de Crescimento GuaraFood
+                </span>
+                <span className="bg-emerald-500/90 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Zero Comissões Abusivas
+                </span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black mb-2">
+                Como transformar seu link próprio em uma máquina de vendas diária
+              </h3>
+              <p className="text-sm text-orange-50 leading-relaxed">
+                Manter um canal de vendas próprio no GuaraFood garante que você fature 100% do valor dos pedidos sem pagar 27% de comissão para grandes marketplaces. Veja abaixo as estratégias comprovadas para atrair clientes e fidelizar.
+              </p>
+            </div>
+
+            {/* 1. Tipos de Promoções */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                1. Dominando os 3 Tipos de Promoções do GuaraFood
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2 text-orange-600 font-black">
+                    <span className="text-xl">🔥</span>
+                    <span>Promoções em Destaque</span>
+                  </div>
+                  <p className="text-gray-600 leading-relaxed">
+                    Exibidas no topo da sua vitrine com grande destaque visual. Ideais para combos irresistíveis (ex: <em>Caixa com 6 Esfihas + Guaraná</em> ou <em>Pizza Grande + Refri</em>). O cliente clica, escolhe os sabores com contadores <code>-</code> e <code>+</code> e adiciona tudo de uma vez.
+                  </p>
+                </div>
+
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2 text-amber-600 font-black">
+                    <span className="text-xl">🎁</span>
+                    <span>Ofertas Especiais (Upsell)</span>
+                  </div>
+                  <p className="text-gray-600 leading-relaxed">
+                    Aparecem dentro do modal de personalização quando o cliente abre um lanche ou pizza principal (ex: <em>"Por apenas + R$ 9,90 leve uma porção de batata frita"</em>). Aumenta significativamente o ticket médio por pedido com 1 clique.
+                  </p>
+                </div>
+
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-600 font-black">
+                    <span className="text-xl">🏷️</span>
+                    <span>Cupons &amp; Frete Grátis</span>
+                  </div>
+                  <p className="text-gray-600 leading-relaxed">
+                    Crie cupons de primeira compra (ex: <code>BEMVINDO10</code>) ou ofereça entrega grátis em dias de menor movimento para incentivar novos clientes a experimentarem sua comida.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Fidelidade */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                2. Programa de Fidelidade &amp; Retenção de Clientes
+              </h4>
+              <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-2 text-xs text-purple-950">
+                <p className="font-black text-sm">🔄 Por que fidelizar custa 5x menos do que conquistar novos?</p>
+                <p className="leading-relaxed text-purple-900">
+                  O módulo de Fidelidade do GuaraFood recompensa clientes frequentes com pontos ou prêmios após um número X de pedidos. Além disso, na aba <strong>Clientes</strong>, você visualiza quem não compra há mais de 30 dias e pode disparar ofertas de reativação via WhatsApp com facilidade.
+                </p>
+              </div>
+            </section>
+
+            {/* 3. Playbook */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                3. Playbook: Passo a Passo para Atrair Mais Pedidos
+              </h4>
+              <div className="space-y-2.5 text-xs text-gray-700">
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Passo 1 — Divulgue o Link Próprio em Todos os Canais:</strong> Coloque o link direto do seu GuaraFood na Bio do Instagram, nos Stories diários (com sticker de link), no perfil do Google Meu Negócio e na mensagem automática do WhatsApp Business.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Passo 2 — Crie o "Combo Âncora" da Semana:</strong> Destaque um produto carro-chefe com preço promocional agressivo e brinde (ex: refrigerante grátis). Isso funciona como ímã para atrair novos clientes que depois experimentam o restante do cardápio.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Passo 3 — Invista em Fotos Reais e Descrições de Dar Água na Boca:</strong> Cardápios com fotos bem iluminadas dos pratos reais e descrições detalhadas convertem até 40% mais visitantes em compradores.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Passo 4 — Movimente Dias Fracos (Segunda a Quarta):</strong> Dias de semana com pouco movimento podem ser salvos com campanhas relâmpago de frete grátis ou cupom de 10% válido apenas entre segunda e quarta-feira.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Passo 5 — Pós-Venda e Atendimento Nota 10:</strong> Entregue no prazo estimado, envie a comanda e os itens organizados sem vazamentos, e inclua um bilhetinho de agradecimento ou cupom de desconto para a próxima compra dentro da embalagem.
+                </div>
+              </div>
+            </section>
+          </div>
+        ),
+      },
     ],
     [copiedCommand]
   );

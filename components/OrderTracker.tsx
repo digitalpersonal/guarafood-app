@@ -85,7 +85,7 @@ const OrderTracker: React.FC = () => {
 
             const { data, error } = await supabase
                 .from('orders')
-                .select('id, order_number, status, restaurant_name, total_price, timestamp, customer_address')
+                .select('id, order_number, status, restaurant_name, restaurant_phone, total_price, timestamp, customer_address, items, payment_method, subtotal, delivery_fee, discount_amount, coupon_code')
                 .in('id', storedOrderIds)
                 .order('timestamp', { ascending: false });
 
@@ -226,6 +226,35 @@ const OrderTracker: React.FC = () => {
     const displayOrderNum = mainOrder.order_number 
         ? `#${String(mainOrder.order_number).padStart(3, '0')}`
         : `#${mainOrder.id.substring(mainOrder.id.length - 4).toUpperCase()}`;
+
+    const buildTrackerWhatsAppUrl = () => {
+        let cleanPhone = (mainOrder.restaurant_phone || '').replace(/\D/g, '').replace(/^0+/, '');
+        if (cleanPhone.startsWith('55') && cleanPhone.length > 11) {
+            cleanPhone = cleanPhone.substring(2);
+        }
+        if (cleanPhone.length < 10) return null;
+
+        let msg = `Olá, ${mainOrder.restaurant_name}! Recebi a confirmação do pedido ${displayOrderNum} no app GuaraFood.\n\n`;
+        if (Array.isArray(mainOrder.items) && mainOrder.items.length > 0) {
+            msg += `*Itens:*\n`;
+            mainOrder.items.forEach((item: any) => {
+                msg += `- ${item.quantity || 1}x ${item.name} (R$ ${Number(item.price || 0).toFixed(2)})\n`;
+            });
+            msg += `\n`;
+        }
+        msg += `*TOTAL: R$ ${Number(mainOrder.total_price || 0).toFixed(2)}*\n`;
+        if (mainOrder.payment_method) {
+            msg += `*Pagamento:* ${mainOrder.payment_method}\n`;
+        }
+        if (mainOrder.customer_address && mainOrder.customer_address.street !== 'Retirada no Local') {
+            msg += `*Endereço:* ${mainOrder.customer_address.street}, ${mainOrder.customer_address.number} - ${mainOrder.customer_address.neighborhood}\n`;
+        } else {
+            msg += `*Retirada no Balcão.*\n`;
+        }
+        return `https://api.whatsapp.com/send?phone=55${cleanPhone}&text=${encodeURIComponent(msg)}`;
+    };
+
+    const trackerWhatsAppUrl = buildTrackerWhatsAppUrl();
 
     return (
         <div className="fixed bottom-0 left-0 right-0 z-[100] px-4 pb-4 pb-safe pointer-events-none">
@@ -368,6 +397,16 @@ const OrderTracker: React.FC = () => {
                             </div>
                             
                             <div className="grid grid-cols-1 gap-2">
+                                {trackerWhatsAppUrl && !isPending && (
+                                    <a
+                                        href={trackerWhatsAppUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="w-full py-3.5 px-4 bg-green-600 hover:bg-green-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 no-underline"
+                                    >
+                                        <span>Enviar Confirmação no WhatsApp</span>
+                                    </a>
+                                )}
                                 <button 
                                     onClick={() => setIsExpanded(false)}
                                     className="w-full py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-gray-600 transition-colors bg-gray-50 rounded-xl"
