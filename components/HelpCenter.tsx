@@ -1140,6 +1140,116 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ onBack, embedded = false }) => 
           </div>
         ),
       },
+      {
+        id: 'integracao-pdv-estoque',
+        number: '15',
+        title: 'Integração com Sistemas de PDV, ERP e Baixa Automática de Estoque para Mercados',
+        shortTitle: 'Integração PDV & Estoque',
+        icon: '🛒',
+        category: 'Integrações & Sistema',
+        badge: 'Guia Supermercados',
+        summary:
+          'Aprenda como anexar um supermercado que já possui sistema de PDV (Totvs, Linx, Hiper, Bling, Tiny ou ERP próprio) ao GuaraFood para sincronizar o catálogo de produtos e dar baixa automática no estoque a cada venda realizada.',
+        keywords:
+          'pdv erp mercado supermercado estoque baixa automatica codigo de barras ean sku webhook integracao api',
+        content: (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-600 p-6 sm:p-7 rounded-2xl text-white shadow-lg">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="bg-white/25 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Solução para Supermercados &amp; Mercados
+                </span>
+                <span className="bg-emerald-500/90 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
+                  Estoque Sincronizado em Tempo Real
+                </span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black mb-2">
+                Como conectar seu PDV atual ao GuaraFood sem redigitar produtos
+              </h3>
+              <p className="text-sm text-blue-50 leading-relaxed">
+                Supermercados que já utilizam um sistema de PDV / ERP próprio podem operar no GuaraFood mantendo o catálogo centralizado e garantindo que cada venda realizada no app dê baixa imediata no estoque físico da loja.
+              </p>
+            </div>
+
+            {/* 1. Visão Geral */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                1. Como Funciona a Arquitetura de Integração
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2 text-blue-600 font-black">
+                    <span className="text-xl">📥</span>
+                    <span>Passo 1: Carga Inicial do Catálogo (PDV &rarr; GuaraFood)</span>
+                  </div>
+                  <p className="text-gray-600 leading-relaxed">
+                    Para não cadastrar milhares de produtos um a um, o mercado exporta a base de dados do PDV atual (em planilha CSV com Nome, Preço, Código de Barras EAN/SKU, Categoria e Estoque) e importa diretamente no painel do GuaraFood ou via API de sincronização.
+                  </p>
+                </div>
+
+                <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-600 font-black">
+                    <span className="text-xl">⚡</span>
+                    <span>Passo 2: Baixa Automática de Estoque (GuaraFood &rarr; PDV)</span>
+                  </div>
+                  <p className="text-gray-600 leading-relaxed">
+                    Assim que um cliente conclui um pedido no GuaraFood e o pagamento é confirmado, o sistema dispara um <strong>Webhook (Notificação HTTP POST)</strong> para o servidor do PDV ou ERP da loja, informando o ID do pedido, itens e quantidades. O PDV processa o JSON e abate instantaneamente do estoque físico.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Métodos de Conexão */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                2. Métodos Disponíveis para Conectar o PDV
+              </h4>
+              <div className="space-y-2.5 text-xs text-gray-700">
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Opção A — Webhook de Saída de Pedidos (Recomendado):</strong> Configure em <em>Painel da Loja &rarr; Configurações &rarr; Integrações &amp; Webhooks</em> a URL do seu servidor de PDV (ex: <code>https://api.seudominio.com.br/v1/webhook/guarafood</code>). Sempre que entrar um pedido, seu sistema recebe os itens com códigos de barras e atualiza o estoque.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Opção B — API REST do GuaraFood / Supabase:</strong> Se o seu ERP possui desenvolvedores próprios, é possível consultar o banco de dados do GuaraFood em tempo real via endpoints seguros para buscar novos pedidos ou atualizar a disponibilidade de produtos (marcando como esgotados caso acabem no caixa físico).
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">Opção C — Sincronização por Planilha / Importação Periódica:</strong> Para mercados menores, é possível exportar o relatório de estoque do PDV ao final do dia e atualizar rapidamente o catálogo do GuaraFood.
+                </div>
+              </div>
+            </section>
+
+            {/* 3. Vantagens */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                3. Benefícios para o Supermercado
+              </h4>
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2 text-xs text-emerald-950">
+                <p className="font-black text-sm">✅ Zero Furo de Estoque &amp; Zero Duplicidade de Trabalho</p>
+                <p className="leading-relaxed text-emerald-900">
+                  Com a baixa automática integrada, a equipe do supermercado não precisa dar baixa manual no caixa e nem se preocupar se vendeu online o último item da prateleira. O estoque físico e o delivery ficam 100% sincronizados.
+                </p>
+              </div>
+            </section>
+
+            {/* 4. Garantia de Funcionamento Sem Falhas */}
+            <section className="space-y-3">
+              <h4 className="font-black text-gray-900 text-base">
+                4. Como Garantir Funcionamento 100% Sem Falhas (Resiliência)
+              </h4>
+              <div className="space-y-2.5 text-xs text-gray-700">
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">🔄 Retentativas Automáticas (Retry):</strong> Caso a internet do mercado ou o servidor do PDV caia momentaneamente, o GuaraFood enfileira a notificação do pedido e realiza novas tentativas automáticas (exponential backoff) até que o PDV confirme o recebimento com sucesso.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">🛡️ Idempotência por ID de Pedido:</strong> Cada pedido possui um identificador único (UUID). Mesmo que um webhook seja entregue duas vezes por instabilidade de rede, o PDV processa a baixa no estoque apenas uma vez, evitando divergências.
+                </div>
+                <div className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                  <strong className="text-gray-900 text-sm">🖥️ Botão de Reenvio no Painel do Lojista:</strong> Se houver qualquer dúvida, o gerente pode acessar o painel de pedidos do GuaraFood e clicar em <span className="font-mono bg-gray-100 px-1 py-0.5 rounded">"Reenviar Notificação ao PDV"</span> a qualquer momento.
+                </div>
+              </div>
+            </section>
+          </div>
+        ),
+      },
     ],
     [copiedCommand]
   );
