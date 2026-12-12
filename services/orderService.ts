@@ -59,6 +59,23 @@ const normalizeOrder = (data: any): Order => {
     };
 };
 
+export const isTableOrComandaOrder = (
+    order: Pick<Order, 'tableNumber' | 'comandaNumber' | 'status' | 'customerAddress'>
+): boolean => {
+    if (Boolean(order.tableNumber) || Boolean(order.comandaNumber)) return true;
+    if (order.status === 'Mesa Aberta') return true;
+    const addr: any = order.customerAddress;
+    if (addr) {
+        if (Boolean(addr.tableNumber) || Boolean(addr.comandaNumber)) return true;
+        const street = String(addr.street || '').trim();
+        const neighborhood = String(addr.neighborhood || '').trim();
+        const number = String(addr.number || '').trim();
+        if (street === 'Salão' || street === 'Consumo Local') return true;
+        if (neighborhood === 'Comandas' || (neighborhood === 'Salão' && number.startsWith('Mesa '))) return true;
+    }
+    return false;
+};
+
 export const subscribeToOrders = (
     callback: (orders: Order[]) => void, 
     restaurantId?: number,
