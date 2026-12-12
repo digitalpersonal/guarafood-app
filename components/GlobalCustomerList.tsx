@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import type { Order } from '../types';
 import { fetchAllOrdersAdmin } from '../services/databaseService';
+import { isTableOrComandaOrder } from '../services/orderService';
 import Spinner from './Spinner';
 
 const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
@@ -54,8 +55,8 @@ const GlobalCustomerList: React.FC = () => {
 
     const customers = useMemo(() => {
         const customerMap = orders.reduce((acc, order) => {
-            // EXCLUDE TABLE ORDERS FROM CUSTOMER LIST (Only delivery/pickup enter the base)
-            if (order.tableNumber) return acc;
+            // EXCLUDE TABLE/COMANDA ORDERS FROM CUSTOMER LIST (Only delivery/pickup enter the base)
+            if (isTableOrComandaOrder(order)) return acc;
 
             const phone = (order.customerPhone || '').replace(/\D/g, ''); 
             if (!phone) return acc;

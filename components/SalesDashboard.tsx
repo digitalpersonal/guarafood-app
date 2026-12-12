@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../services/authService';
-import { fetchOrders } from '../services/orderService';
+import { fetchOrders, isTableOrComandaOrder } from '../services/orderService';
 import { fetchExpenses, createExpense, fetchRestaurantByIdSecure } from '../services/databaseService';
 import { fetchMensalistas } from '../services/mensalistaService';
 import type { Order, Expense, Restaurant, OperatingHours, StaffMember, Mensalista } from '../types';
@@ -231,11 +231,11 @@ const SalesDashboard: React.FC<SalesDashboardProps> = ({ currentStaffUser }) => 
         const currentExpenses = filterByRange<Expense>(expenses, start, end);
 
         const validOrders = currentOrders.filter(o => 
-            o.status !== 'Cancelado' && (o.status !== 'Aguardando Pagamento' || !!o.tableNumber)
+            o.status !== 'Cancelado' && (o.status !== 'Aguardando Pagamento' || isTableOrComandaOrder(o))
         );
         
         const cancelledCount = currentOrders.filter(o => o.status === 'Cancelado').length;
-        const pendingPixCount = currentOrders.filter(o => o.status === 'Aguardando Pagamento' && !o.tableNumber).length;
+        const pendingPixCount = currentOrders.filter(o => o.status === 'Aguardando Pagamento' && !isTableOrComandaOrder(o)).length;
 
         const totalRevenue = validOrders.reduce((acc, o) => acc + (Number(o.totalPrice) || 0), 0);
         const totalExpenses = currentExpenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
@@ -354,9 +354,9 @@ const SalesDashboard: React.FC<SalesDashboardProps> = ({ currentStaffUser }) => 
             return { total, count: orderList.length, payments, bestSellers };
         };
 
-        const deliveryOrdersList = validOrders.filter(o => !o.tableNumber && (Number(o.deliveryFee) || 0) > 0 && o.paymentMethod !== 'Mensalista');
-        const pickupOrdersList = validOrders.filter(o => !o.tableNumber && (Number(o.deliveryFee) || 0) === 0 && o.paymentMethod !== 'Mensalista');
-        const tableOrdersList = validOrders.filter(o => !!o.tableNumber && o.paymentMethod !== 'Mensalista');
+        const deliveryOrdersList = validOrders.filter(o => !isTableOrComandaOrder(o) && (Number(o.deliveryFee) || 0) > 0 && o.paymentMethod !== 'Mensalista');
+        const pickupOrdersList = validOrders.filter(o => !isTableOrComandaOrder(o) && (Number(o.deliveryFee) || 0) === 0 && o.paymentMethod !== 'Mensalista');
+        const tableOrdersList = validOrders.filter(o => isTableOrComandaOrder(o) && o.paymentMethod !== 'Mensalista');
         const mensalistaOrdersList = validOrders.filter(o => o.paymentMethod === 'Mensalista');
 
         return {

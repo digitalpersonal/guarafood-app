@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
-import { subscribeToOrders, fetchOrders, markPrintJobAsDone } from '../services/orderService';
+import { subscribeToOrders, fetchOrders, markPrintJobAsDone, isTableOrComandaOrder } from '../services/orderService';
 import { retryWithExponentialBackoff } from '../utils/retry';
 import { useAuth } from '../services/authService'; 
 import { APP_VERSION } from './VersionChecker';
@@ -812,13 +812,16 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 order.paymentStatus === 'paid' &&
                 !['Entregue', 'Cancelado'].includes(order.status);
 
+            const isSalonOrder = isTableOrComandaOrder(order);
+
             if (isFirstLoad) {
                 // Na primeira carga após abrir/recarregar o painel, captura confirmações de webhook que ocorreram durante o reload
                 const wasCachedPendingAndConfirmed =
+                    !isSalonOrder &&
                     (isConfirmedPendingPayment || isPaidTransition) &&
                     !printedOrderIdsRef.current.has(order.id);
                 const isBrandNewConfirmedWebhook =
-                    !order.tableNumber &&
+                    !isSalonOrder &&
                     isOnlineWebhookOrder &&
                     (order.status === 'Novo Pedido' || order.status === 'Preparando') &&
                     (Date.now() - orderTime) < 120000 &&
@@ -829,12 +832,12 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             }
 
             const isNewDelivery =
-                !order.tableNumber &&
+                !isSalonOrder &&
                 (order.status === 'Novo Pedido' || (order.status === 'Preparando' && prevStatus === 'Novo Pedido') || isPaidTransition) &&
                 (isConfirmedPendingPayment || isPaidTransition || (isRecent && (isWithinStartupWindow || hasJustChangedStatus || isOnlineWebhookOrder)));
 
             const isNewTable =
-                Boolean(order.tableNumber) &&
+                isSalonOrder &&
                 !previousOrdersStatusRef.current.has(order.id) &&
                 isRecent &&
                 (isWithinStartupWindow || prevStatus !== undefined);
@@ -877,7 +880,7 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
             ordersToAlert.forEach(o => {
                 alertedOrderIdsRef.current.add(o.id);
-                if (!o.tableNumber && o.items && o.items.length > 0 && autoPrintMode) {
+                if (!isTableOrComandaOrder(o) && o.items && o.items.length > 0 && autoPrintMode) {
                     if (autoPrintMode === 'full' && printedOrderIdsRef.current.has(o.id)) {
                         return;
                     }
@@ -914,10 +917,18 @@ const OrderManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             if (areNotificationsEnabled && effectiveRoleForAlert !== 'accountant') {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                     try {
-                        new Notification(newestOrder.tableNumber ? 'Nova Mesa Aberta!' : 'Novo Pedido!', {
-                            body: newestOrder.tableNumber
-                                ? `Mesa ${newestOrder.tableNumber} foi aberta.`
-                                : `Pedido ${newestOrder.order_number || ''} - R$ ${newestOrder.totalPrice.toFixed(2)}`,
+                        new Notification(
+                            newestOrder.tableNumber
+                                ? 'Nova Mesa Aberta!'
+                                : newestOrder.comandaNumber
+                                    ? 'Nova Comanda Aberta!'
+                                    : 'Novo Pedido!',
+                            {
+                                body: newestOrder.tableNumber
+                                    ? `Mesa ${newestOrder.tableNumber} foi aberta.`
+                                    : newestOrder.comandaNumber
+                                        ? `Comanda #${newestOrder.comandaNumber} foi aberta.`
+                                        : `Pedido ${newestOrder.order_number || ''} - R$ ${newestOrder.totalPrice.toFixed(2)}`,
                             icon: '/vite.svg',
                             tag: newestOrder.id
                         });

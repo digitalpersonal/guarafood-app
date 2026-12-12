@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import type { Order } from '../types';
 import { formatRestaurantWelcomeMessage } from '../utils/restaurantUtils';
+import { isTableOrComandaOrder } from '../services/orderService';
 
 const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
@@ -34,8 +35,8 @@ const CustomerList: React.FC<CustomerListProps> = ({ orders }) => {
 
     const customers = useMemo(() => {
         const customerMap = orders.reduce((acc, order) => {
-            // EXCLUDE TABLE ORDERS FROM CUSTOMER LIST (Only delivery/pickup enter the base)
-            if (order.tableNumber) return acc;
+            // EXCLUDE TABLE/COMANDA ORDERS FROM CUSTOMER LIST (Only delivery/pickup enter the base)
+            if (isTableOrComandaOrder(order)) return acc;
 
             let phone = (order.customerPhone || '').replace(/\D/g, ''); // Normalize phone as ID
             

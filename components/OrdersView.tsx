@@ -6,13 +6,12 @@ import { useNotification } from '../hooks/useNotification';
 import type { Order, OrderStatus, CartItem, StaffMember, Restaurant } from '../types';
 import OrderDetailsModal from './OrderDetailsModal';
 import OrderEditorModal from './OrderEditorModal';
-import { updateOrderStatus, createOrder } from '../services/orderService';
+import { updateOrderStatus, createOrder, updateOrderCustomerDocument, emitOrderFiscalToSefaz, isTableOrComandaOrder } from '../services/orderService';
 import { getMensalistaByPhone, searchMensalistas } from '../services/mensalistaService';
 import type { Mensalista } from '../types';
 import PaymentDiagnostic from './PaymentDiagnostic';
 import FiscalInvoiceViewModal from './FiscalInvoiceViewModal';
 import FiscalDocumentModal from './FiscalDocumentModal';
-import { updateOrderCustomerDocument, emitOrderFiscalToSefaz } from '../services/orderService';
 
 
 const ChevronDownIcon: React.FC<{ className?: string }> = ({ className }) => (
@@ -908,6 +907,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
 
     const { activeOrders, historyOrders, groupedActiveOrders, groupedHistoryOrders } = useMemo(() => {
         const active = filteredOrders.filter(o => 
+            !isTableOrComandaOrder(o) &&
             ['Novo Pedido', 'Preparando', 'A Caminho', 'Aguardando Pagamento'].includes(o.status)
         );
         
@@ -959,7 +959,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
             { title: 'Cozinha', status: 'Preparando' as OrderStatus, bgColor: 'bg-yellow-50' },
             { title: 'Entrega/Retirada', status: 'A Caminho' as OrderStatus, bgColor: 'bg-orange-50' },
         ];
-        const waitingOrders = (groupedActiveOrders['Aguardando Pagamento'] || []).filter(o => !o.tableNumber);
+        const waitingOrders = groupedActiveOrders['Aguardando Pagamento'] || [];
         if (waitingOrders.length > 0) {
             sections.unshift({
                 title: `Aguardando Pix (${waitingOrders.length})`,
