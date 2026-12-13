@@ -585,6 +585,11 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
     const [isManualModalOpen, setIsManualModalOpen] = useState(false);
     const [manualCustomerName, setManualCustomerName] = useState('');
     const [manualCustomerPhone, setManualCustomerPhone] = useState('');
+    const [manualOrderType, setManualOrderType] = useState<'DELIVERY' | 'PICKUP'>('DELIVERY');
+    const [manualStreet, setManualStreet] = useState('');
+    const [manualNumber, setManualNumber] = useState('');
+    const [manualNeighborhood, setManualNeighborhood] = useState('');
+    const [manualDeliveryFee, setManualDeliveryFee] = useState('');
     const [manualPaymentMethod, setManualPaymentMethod] = useState('Dinheiro');
     const [mensalistaSuggestions, setMensalistaSuggestions] = useState<Mensalista[]>([]);
     const [isSearchingMensalista, setIsSearchingMensalista] = useState(false);
@@ -751,11 +756,16 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
         if (e) e.preventDefault();
         if (!currentUser?.restaurantId) return;
 
+        if (manualOrderType === 'DELIVERY' && (!manualStreet.trim() || !manualNumber.trim() || !manualNeighborhood.trim())) {
+            addToast({ message: 'Por favor, preencha o endereço de entrega (Rua, Número e Bairro).', type: 'error' });
+            return;
+        }
+
         setIsCreatingOrder(true);
         try {
             let finalPaymentMethod = manualPaymentMethod;
             let mensalistaId: string | undefined = undefined;
-            const finalCustomerName = manualCustomerName.trim() || 'Cliente Balcão';
+            const finalCustomerName = manualCustomerName.trim() || 'Cliente WhatsApp / Telefone';
 
             if (manualPaymentMethod === 'Mensalista') {
                 if (!manualCustomerPhone.trim()) {
@@ -775,12 +785,19 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                 }
             }
 
+            const customerAddress = manualOrderType === 'PICKUP'
+                ? { zipCode: '00000-000', street: 'Retirada no Local', number: 'Balcão', neighborhood: 'Balcão', complement: '' }
+                : { zipCode: '00000-000', street: manualStreet.trim(), number: manualNumber.trim(), neighborhood: manualNeighborhood.trim(), complement: '' };
+
+            const deliveryFeeVal = manualOrderType === 'DELIVERY' ? parseFloat(manualDeliveryFee.replace(',', '.')) || 0 : 0;
+
             const newOrder = await createOrder({
                 customerName: finalCustomerName,
                 customerPhone: manualCustomerPhone.trim() || '0000000000',
-                customerAddress: { zipCode: '00000-000', street: 'Retirada no Local', number: 'Balcão', neighborhood: 'Balcão', complement: '' },
+                customerAddress,
                 items: [],
                 totalPrice: 0,
+                deliveryFee: deliveryFeeVal,
                 restaurantId: currentUser.restaurantId,
                 restaurantName: currentUser.name,
                 restaurantAddress: '',
@@ -795,6 +812,10 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
             setIsManualModalOpen(false);
             setManualCustomerName('');
             setManualCustomerPhone('');
+            setManualStreet('');
+            setManualNumber('');
+            setManualNeighborhood('');
+            setManualDeliveryFee('');
             setManualPaymentMethod('Dinheiro');
         } catch (e: any) {
             addToast({ message: `Erro ao criar pedido: ${e.message}`, type: 'error' });
@@ -1098,7 +1119,10 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                                 </button>
                             )}
                             <button
-                                onClick={() => setIsManualModalOpen(true)}
+                                onClick={() => {
+                                    setManualDeliveryFee(restaurant?.deliveryFee != null ? restaurant.deliveryFee.toString() : '0');
+                                    setIsManualModalOpen(true);
+                                }}
                                 disabled={isCreatingOrder}
                                 className="bg-orange-600 text-white px-3 py-1 text-xs font-bold rounded-lg hover:bg-orange-700 transition-colors flex items-center gap-1 shadow flex-shrink-0 disabled:opacity-50"
                                 title="Criar pedido manual para retirada"
@@ -1407,18 +1431,94 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
             )}
 
             {isManualModalOpen && (
-                <div className="fixed inset-0 bg-black/60 z-[100] flex justify-center items-center p-4 backdrop-blur-sm" onClick={() => setIsManualModalOpen(false)}>
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
-                        <h3 className="text-xl font-bold text-gray-800 mb-4">Novo Pedido (Balcão / Mensalista)</h3>
-                        <form onSubmit={handleCreateManualOrder} className="space-y-4">
+                <div className="fixed inset-0 bg-black/60 z-[100] flex justify-center items-center p-4 backdrop-blur-sm overflow-y-auto" onClick={() => setIsManualModalOpen(false)}>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 my-8" onClick={e => e.stopPropagation()}>
+                        <h3 className="text-xl font-bold text-gray-800 mb-4">Novo Pedido (WhatsApp / Telefone / Balcão)</h3>
+                        <form onSubmit={handleCreateManualOrder} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+                            <div>
+                                <label className="block text-xs font-black text-gray-500 uppercase mb-1">Tipo de Pedido</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setManualOrderType('DELIVERY')}
+                                        className={`py-2.5 rounded-xl text-xs font-black uppercase border-2 transition-all ${
+                                            manualOrderType === 'DELIVERY'
+                                            ? 'bg-orange-600 border-orange-600 text-white shadow-sm'
+                                            : 'bg-white border-gray-200 text-gray-600 hover:border-orange-200'
+                                        }`}
+                                    >
+                                        Delivery (Entrega)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setManualOrderType('PICKUP')}
+                                        className={`py-2.5 rounded-xl text-xs font-black uppercase border-2 transition-all ${
+                                            manualOrderType === 'PICKUP'
+                                            ? 'bg-orange-600 border-orange-600 text-white shadow-sm'
+                                            : 'bg-white border-gray-200 text-gray-600 hover:border-orange-200'
+                                        }`}
+                                    >
+                                        Retirada (Balcão)
+                                    </button>
+                                </div>
+                            </div>
+
+                            {manualOrderType === 'DELIVERY' && (
+                                <div className="space-y-3 p-3.5 bg-orange-50/70 rounded-xl border border-orange-200">
+                                    <p className="text-[10px] font-black text-orange-900 uppercase tracking-wider">Endereço de Entrega</p>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-gray-600 uppercase mb-1">Rua / Logradouro *</label>
+                                        <input 
+                                            type="text" 
+                                            value={manualStreet} 
+                                            onChange={e => setManualStreet(e.target.value)} 
+                                            className="w-full p-2.5 border-2 rounded-xl bg-white text-xs font-bold text-gray-800 focus:border-orange-500"
+                                            placeholder="Ex: Rua Principal"
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-600 uppercase mb-1">Número *</label>
+                                            <input 
+                                                type="text" 
+                                                value={manualNumber} 
+                                                onChange={e => setManualNumber(e.target.value)} 
+                                                className="w-full p-2.5 border-2 rounded-xl bg-white text-xs font-bold text-gray-800 focus:border-orange-500"
+                                                placeholder="Ex: 450"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-600 uppercase mb-1">Bairro *</label>
+                                            <input 
+                                                type="text" 
+                                                value={manualNeighborhood} 
+                                                onChange={e => setManualNeighborhood(e.target.value)} 
+                                                className="w-full p-2.5 border-2 rounded-xl bg-white text-xs font-bold text-gray-800 focus:border-orange-500"
+                                                placeholder="Ex: Centro"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-gray-600 uppercase mb-1">Taxa de Entrega (R$)</label>
+                                        <input 
+                                            type="text" 
+                                            value={manualDeliveryFee} 
+                                            onChange={e => setManualDeliveryFee(e.target.value)} 
+                                            className="w-full p-2.5 border-2 rounded-xl bg-white text-xs font-bold text-gray-800 focus:border-orange-500"
+                                            placeholder="0.00"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="relative">
-                                <label className="block text-xs font-black text-gray-500 uppercase mb-1">Nome do Cliente / Busca Mensalista</label>
+                                <label className="block text-xs font-black text-gray-500 uppercase mb-1">Nome do Cliente / WhatsApp</label>
                                 <input 
                                     type="text" 
                                     value={manualCustomerName} 
                                     onChange={e => handleSearchMensalista(e.target.value)} 
                                     className="w-full p-3 border-2 rounded-xl bg-gray-50 focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all font-bold text-gray-800"
-                                    placeholder="Ex: João Silva (Opcional)"
+                                    placeholder="Ex: João Silva"
                                 />
                                 {mensalistaSuggestions.length > 0 && (
                                     <div className="absolute z-[110] left-0 right-0 mt-1 bg-white border-2 border-orange-100 rounded-xl shadow-xl max-h-48 overflow-y-auto">
@@ -1437,7 +1537,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                                 )}
                             </div>
                             <div>
-                                <label className="block text-xs font-black text-gray-500 uppercase mb-1">WhatsApp (Opcional)</label>
+                                <label className="block text-xs font-black text-gray-500 uppercase mb-1">WhatsApp / Telefone</label>
                                 <input 
                                     type="tel" 
                                     value={manualCustomerPhone} 
@@ -1445,7 +1545,6 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                                     className="w-full p-3 border-2 rounded-xl bg-gray-50 focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all font-bold text-gray-800"
                                     placeholder="Apenas números. Ex: 35999998888"
                                 />
-                                <p className="text-[10px] text-gray-500 mt-1">Obrigatório apenas se selecionar "Mensalista".</p>
                             </div>
                             <div>
                                 <label className="block text-xs font-black text-gray-500 uppercase mb-1">Forma de Pagamento</label>
@@ -1466,7 +1565,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                                     ))}
                                 </div>
                             </div>
-                            <div className="flex justify-end gap-2 mt-6">
+                            <div className="flex justify-end gap-2 mt-6 pt-3 border-t">
                                 <button type="button" onClick={() => setIsManualModalOpen(false)} className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-semibold text-sm">Cancelar</button>
                                 <button type="submit" disabled={isCreatingOrder} className="px-4 py-2 rounded-lg bg-orange-600 text-white font-bold text-sm disabled:opacity-50">
                                     {isCreatingOrder ? 'Criando...' : 'Criar Pedido'}

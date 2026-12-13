@@ -544,6 +544,14 @@ const TableManagement: React.FC<TableManagementProps> = ({ orders, currentStaffU
                 mensalistaId = selectedMensalista.id;
             }
 
+            const confirmed = await confirm({
+                title: 'Confirmar Meio de Pagamento',
+                message: `Deseja confirmar o pagamento de R$ ${amount.toFixed(2)} via ${finalMethod}?`,
+                confirmText: 'Sim, Confirmar',
+                cancelText: 'Voltar'
+            });
+            if (!confirmed) return;
+
             const entry: PaymentEntry = {
                 amount,
                 method: finalMethod,

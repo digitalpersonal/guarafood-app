@@ -443,8 +443,8 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ order, onClose, p
                         </div>
                     </div>
 
-                    <div className="mt-6 pt-4 border-t flex justify-between items-center bg-white sticky bottom-0">
-                        <div className="flex space-x-2">
+                    <div className="mt-6 pt-4 border-t flex flex-wrap items-center justify-between gap-3 bg-white sticky bottom-0">
+                        <div className="flex flex-wrap gap-2 items-center">
                             {canEditOrder && (
                                 <button
                                     type="button"
@@ -501,7 +501,7 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ order, onClose, p
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-5 sm:px-6 py-2 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition-all active:scale-95 shadow-md text-xs sm:text-sm"
+                            className="px-5 sm:px-6 py-2 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition-all active:scale-95 shadow-md text-xs sm:text-sm ml-auto"
                         >
                             Fechar
                         </button>

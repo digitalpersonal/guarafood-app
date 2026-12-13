@@ -473,6 +473,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
             setActivePixOrderId(orderId);
             setCurrentStep('PIX_PAYMENT');
             persistOrderIdGlobally(orderId);
+            clearCart();
 
             countdownIntervalRef.current = window.setInterval(() => {
                 setCountdown(prev => {
@@ -514,6 +515,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                     const fallbackOrder = await createOrder(fallbackOrderData);
                     setSuccessfulOrder(fallbackOrder);
                     persistOrderIdGlobally(fallbackOrder.id);
+                    clearCart();
                 } catch (saveErr) {
                     console.warn("Aviso ao pré-cadastrar pedido Pix manual:", saveErr);
                 }
@@ -552,6 +554,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
             }
 
             persistOrderIdGlobally(orderId);
+            clearCart();
             try {
                 localStorage.setItem('guarafood-pending-mp-checkout', JSON.stringify({
                     orderId,
