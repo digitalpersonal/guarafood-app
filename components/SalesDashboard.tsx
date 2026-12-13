@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../services/authService';
 import { fetchOrders, isTableOrComandaOrder } from '../services/orderService';
 import { fetchExpenses, createExpense, fetchRestaurantByIdSecure } from '../services/databaseService';
@@ -8,6 +8,7 @@ import type { Order, Expense, Restaurant, OperatingHours, StaffMember, Mensalist
 import Spinner from './Spinner';
 import { useNotification } from '../hooks/useNotification';
 import { timeToMinutes } from '../utils/restaurantUtils';
+import { printThermalElement } from '../utils/thermalPrint';
 
 const ChevronLeftIcon: React.FC<{ className?: string }> = ({ className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
@@ -79,26 +80,32 @@ const SalesDashboard: React.FC<SalesDashboardProps> = ({ currentStaffUser }) => 
     }, [currentStaffUser, currentUser]);
     
     const printerWidth = parseInt(localStorage.getItem('guarafood-printer-width') || '80', 10);
-    const printableWidth = printerWidth === 80 ? '70mm' : '46mm';
     
-    const handlePrintClosing = () => {
-        const style = document.createElement('style');
-        style.innerHTML = `@media print { #thermal-report-motoboy { display: none !important; } #thermal-report-closing { display: block !important; } }`;
-        document.head.appendChild(style);
-        setTimeout(() => {
-            window.print();
-            document.head.removeChild(style);
-        }, 100);
+    const closingRef = useRef<HTMLDivElement>(null);
+    const motoboyRef = useRef<HTMLDivElement>(null);
+
+    const handlePrintClosing = async () => {
+        if (closingRef.current) {
+            try {
+                await printThermalElement(closingRef.current, printerWidth, { source: 'sales-dashboard-closing' });
+                addToast({ message: 'Fechamento de turno impresso com sucesso!', type: 'success' });
+            } catch (err) {
+                console.error("Erro ao imprimir fechamento:", err);
+                addToast({ message: 'Erro ao imprimir fechamento de turno.', type: 'error' });
+            }
+        }
     };
 
-    const handlePrintMotoboy = () => {
-        const style = document.createElement('style');
-        style.innerHTML = `@media print { #thermal-report-closing { display: none !important; } #thermal-report-motoboy { display: block !important; } }`;
-        document.head.appendChild(style);
-        setTimeout(() => {
-            window.print();
-            document.head.removeChild(style);
-        }, 100);
+    const handlePrintMotoboy = async () => {
+        if (motoboyRef.current) {
+            try {
+                await printThermalElement(motoboyRef.current, printerWidth, { source: 'sales-dashboard-motoboy' });
+                addToast({ message: 'Fechamento de motoboy impresso com sucesso!', type: 'success' });
+            } catch (err) {
+                console.error("Erro ao imprimir motoboy:", err);
+                addToast({ message: 'Erro ao imprimir fechamento de motoboy.', type: 'error' });
+            }
+        }
     };
     
     const [startDateInput, setStartDateInput] = useState(new Date().toISOString().split('T')[0]);
@@ -697,118 +704,97 @@ const SalesDashboard: React.FC<SalesDashboardProps> = ({ currentStaffUser }) => 
                 </button>
             </div>
 
-            <div className="hidden print:block text-black font-mono">
-                <style>{`
-                    @media print {
-                        @page { margin: 0 !important; size: ${printerWidth}mm auto; }
-                        body { margin: 0 !important; padding: 0 !important; width: ${printerWidth}mm !important; background: #fff !important; }
-                        #thermal-report-closing, #thermal-report-motoboy { 
-                            width: ${printableWidth} !important; 
-                            margin: 0 auto !important; 
-                            padding: 5mm 0 !important; 
-                            font-size: 11px; 
-                            line-height: 1.2; 
-                            display: none; 
-                            box-sizing: border-box !important;
-                            background: #fff !important;
-                            color: #000 !important;
-                        }
-                        .thermal-header { text-align: center; border-bottom: 1.5px dashed black; padding-bottom: 4px; margin-bottom: 8px; }
-                        .thermal-row { display: flex; justify-content: space-between; margin-bottom: 4px; width: 100%; align-items: flex-start; }
-                        .thermal-divider { border-top: 1px dashed black; margin: 8px 0; width: 100%; }
-                        .thermal-title { font-weight: 900; text-transform: uppercase; font-size: 13px; }
-                        .thermal-bold { font-weight: 900; }
-                        .thermal-left { flex: 1; padding-right: 4px; }
-                        .thermal-right { white-space: nowrap !important; min-width: 70px; text-align: right; }
-                        .thermal-footer { text-align: center; margin-top: 20px; font-size: 10px; border-top: 1px solid black; padding-top: 6px; }
-                    }
-                `}</style>
-                <div id="thermal-report-closing">
-                    <div className="thermal-header">
-                        <div className="thermal-title">FECHAMENTO DE EXPEDIENTE</div>
-                        <div className="thermal-bold">{currentUser?.name}</div>
-                        <div className="thermal-divider"></div>
-                        <div>TURNO: {dashboardData.periodLabel}</div>
-                    </div>
-
-                    <div className="thermal-bold" style={{ marginBottom: '6px', textDecoration: 'underline' }}>RESUMO DE CAIXA</div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">(+) BRUTO:</span>
-                        <span className="thermal-right thermal-bold">R$ {dashboardData.stats.total.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">(-) DESPESAS:</span>
-                        <span className="thermal-right">R$ {dashboardData.totalExpenses.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">(-) ENTREGAS:</span>
-                        <span className="thermal-right">R$ {dashboardData.deliveryStats.totalToPay.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-divider" style={{ margin: '4px 0' }}></div>
-                    <div className="thermal-row thermal-bold" style={{ fontSize: '13px' }}>
-                        <span className="thermal-left">(=) LÍQUIDO:</span>
-                        <span className="thermal-right">R$ {dashboardData.netProfit.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">EXPEDIDOS:</span>
-                        <span className="thermal-right">{dashboardData.stats.count}</span>
-                    </div>
-
-                    <div className="thermal-divider"></div>
-                    <div className="thermal-bold" style={{ marginBottom: '6px' }}>POR FORMA DE PAGTO</div>
-                    {Object.entries(dashboardData.payments).map(([m, v]) => (
-                        <div key={m} className="thermal-row">
-                            <span className="thermal-left">{m.substring(0, 15).toUpperCase()}:</span>
-                            <span className="thermal-right thermal-bold">R$ {Number(v).toFixed(2)}</span>
+            <div className="hidden">
+                <div ref={closingRef} id="thermal-receipt-container">
+                    <div id="thermal-content">
+                        <div className="receipt-header" style={{ textAlign: 'center', borderBottom: '1.5px dashed black', paddingBottom: '4px', marginBottom: '8px' }}>
+                            <div className="order-number-box" style={{ fontWeight: 900, textTransform: 'uppercase', fontSize: '13px' }}>FECHAMENTO DE EXPEDIENTE</div>
+                            <div style={{ fontWeight: 900 }}>{currentUser?.name}</div>
+                            <div className="section-divider" style={{ borderTop: '1px dashed black', margin: '8px 0', width: '100%' }}></div>
+                            <div>TURNO: {dashboardData.periodLabel}</div>
                         </div>
-                    ))}
 
-                    <div className="thermal-footer">
-                        Impresso em: {new Date().toLocaleString('pt-BR')}
-                        <br/>GUARA-FOOD PDV
-                        <br/>ESTATÍSTICAS DE EXPEDIENTE
-                        <br/>.
+                        <div style={{ fontWeight: 900, marginBottom: '6px', textDecoration: 'underline' }}>RESUMO DE CAIXA</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>(+) BRUTO:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right', fontWeight: 900 }}>R$ {dashboardData.stats.total.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>(-) DESPESAS:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.totalExpenses.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>(-) ENTREGAS:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.deliveryStats.totalToPay.toFixed(2)}</span>
+                        </div>
+                        <div className="section-divider" style={{ borderTop: '1px dashed black', margin: '4px 0', width: '100%' }}></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start', fontWeight: 900, fontSize: '13px' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>(=) LÍQUIDO:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.netProfit.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>EXPEDIDOS:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>{dashboardData.stats.count}</span>
+                        </div>
+
+                        <div className="section-divider" style={{ borderTop: '1px dashed black', margin: '8px 0', width: '100%' }}></div>
+                        <div style={{ fontWeight: 900, marginBottom: '6px' }}>POR FORMA DE PAGTO</div>
+                        {Object.entries(dashboardData.payments).map(([m, v]) => (
+                            <div key={m} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                                <span style={{ flex: 1, paddingRight: '4px' }}>{m.substring(0, 15).toUpperCase()}:</span>
+                                <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right', fontWeight: 900 }}>R$ {Number(v).toFixed(2)}</span>
+                            </div>
+                        ))}
+
+                        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '10px', borderTop: '1px solid black', paddingTop: '6px' }}>
+                            Impresso em: {new Date().toLocaleString('pt-BR')}
+                            <br/>GUARA-FOOD PDV
+                            <br/>ESTATÍSTICAS DE EXPEDIENTE
+                            <br/>.
+                        </div>
                     </div>
                 </div>
 
-                <div id="thermal-report-motoboy">
-                    <div className="thermal-header">
-                        <div className="thermal-title">FECHAMENTO MOTOBOY</div>
-                        <div className="thermal-bold">{currentUser?.name}</div>
-                        <div className="thermal-divider"></div>
-                        <div>TURNO: {dashboardData.periodLabel}</div>
-                    </div>
+                <div ref={motoboyRef} id="thermal-receipt-container">
+                    <div id="thermal-content">
+                        <div className="receipt-header" style={{ textAlign: 'center', borderBottom: '1.5px dashed black', paddingBottom: '4px', marginBottom: '8px' }}>
+                            <div className="order-number-box" style={{ fontWeight: 900, textTransform: 'uppercase', fontSize: '13px' }}>FECHAMENTO MOTOBOY</div>
+                            <div style={{ fontWeight: 900 }}>{currentUser?.name}</div>
+                            <div className="section-divider" style={{ borderTop: '1px dashed black', margin: '8px 0', width: '100%' }}></div>
+                            <div>TURNO: {dashboardData.periodLabel}</div>
+                        </div>
 
-                    <div className="thermal-bold" style={{ marginBottom: '6px', textDecoration: 'underline' }}>RESUMO DE ENTREGAS</div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">QTD ENTREGAS:</span>
-                        <span className="thermal-right thermal-bold">{dashboardData.deliveryStats.count}</span>
-                    </div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">VALOR POR ENTREGA:</span>
-                        <span className="thermal-right">R$ {dashboardData.deliveryStats.unitFee.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-row">
-                        <span className="thermal-left">TAXAS RECEBIDAS (CLIENTES):</span>
-                        <span className="thermal-right">R$ {dashboardData.deliveryStats.totalFees.toFixed(2)}</span>
-                    </div>
-                    
-                    <div className="thermal-divider"></div>
-                    <div className="thermal-row thermal-bold" style={{ fontSize: '13px' }}>
-                        <span className="thermal-left">TOTAL A PAGAR:</span>
-                        <span className="thermal-right">R$ {dashboardData.deliveryStats.totalToPay.toFixed(2)}</span>
-                    </div>
-                    <div className="thermal-row" style={{ fontSize: '9px', marginTop: '2px' }}>
-                        <span className="thermal-left">CÁLCULO:</span>
-                        <span className="thermal-right">{dashboardData.deliveryStats.count} x R$ {dashboardData.deliveryStats.unitFee.toFixed(2)}</span>
-                    </div>
+                        <div style={{ fontWeight: 900, marginBottom: '6px', textDecoration: 'underline' }}>RESUMO DE ENTREGAS</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>QTD ENTREGAS:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right', fontWeight: 900 }}>{dashboardData.deliveryStats.count}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>VALOR POR ENTREGA:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.deliveryStats.unitFee.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>TAXAS RECEBIDAS (CLIENTES):</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.deliveryStats.totalFees.toFixed(2)}</span>
+                        </div>
+                        
+                        <div className="section-divider" style={{ borderTop: '1px dashed black', margin: '8px 0', width: '100%' }}></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start', fontWeight: 900, fontSize: '13px' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>TOTAL A PAGAR:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>R$ {dashboardData.deliveryStats.totalToPay.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', width: '100%', alignItems: 'flex-start', fontSize: '9px', marginTop: '2px' }}>
+                            <span style={{ flex: 1, paddingRight: '4px' }}>CÁLCULO:</span>
+                            <span style={{ whiteSpace: 'nowrap', minWidth: '70px', textAlign: 'right' }}>{dashboardData.deliveryStats.count} x R$ {dashboardData.deliveryStats.unitFee.toFixed(2)}</span>
+                        </div>
 
-                    <div className="thermal-footer" style={{ marginTop: '30px' }}>
-                        <div style={{ borderTop: '1px solid black', width: '80%', margin: '0 auto 5px auto' }}></div>
-                        Assinatura do Motoboy
-                        <br/><br/>
-                        Impresso em: {new Date().toLocaleString('pt-BR')}
-                        <br/>GUARA-FOOD PDV
+                        <div style={{ textAlign: 'center', marginTop: '30px', fontSize: '10px', borderTop: '1px solid black', paddingTop: '6px' }}>
+                            <div style={{ borderTop: '1px solid black', width: '80%', margin: '0 auto 5px auto' }}></div>
+                            Assinatura do Motoboy
+                            <br/><br/>
+                            Impresso em: {new Date().toLocaleString('pt-BR')}
+                            <br/>GUARA-FOOD PDV
+                        </div>
                     </div>
                 </div>
             </div>
