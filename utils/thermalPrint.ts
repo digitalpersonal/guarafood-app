@@ -76,7 +76,8 @@ export const printThermalElement = (
         }
 
         const paperWidth = `${printerWidth === 58 ? 58 : 80}mm`;
-        const sidePadding = printerWidth === 58 ? '1mm' : '2mm';
+        const printableContentWidth = `${printerWidth === 58 ? 52 : 72}mm`;
+        const sidePadding = printerWidth === 58 ? '0.5mm' : '1mm';
         const baseFontSize = printerWidth === 58 ? '12px' : '13px';
         const headerFontSize = printerWidth === 58 ? '14px' : '15px';
         const titleFontSize = printerWidth === 58 ? '17px' : '18px';
@@ -167,15 +168,15 @@ export const printThermalElement = (
       display: block !important;
       position: static !important;
       width: 100% !important;
-      max-width: ${paperWidth} !important;
-      margin: 0 !important;
+      max-width: ${printableContentWidth} !important;
+      margin: 0 auto !important;
       padding: 0 !important;
       background: #ffffff !important;
       color: #000000 !important;
     }
     #thermal-content {
       width: 100% !important;
-      max-width: ${paperWidth} !important;
+      max-width: ${printableContentWidth} !important;
       margin: 0 auto !important;
       padding: 1mm ${sidePadding} 4mm ${sidePadding} !important;
       color: #000000 !important;
