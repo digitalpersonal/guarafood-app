@@ -75,21 +75,24 @@ export const printThermalElement = (
             });
         }
 
-        const paperWidth = `${printerWidth === 58 ? 58 : 80}mm`;
-        const printableContentWidth = `${printerWidth === 58 ? 52 : 72}mm`;
-        const sidePadding = printerWidth === 58 ? '0.5mm' : '1mm';
-        const baseFontSize = printerWidth === 58 ? '12px' : '13px';
-        const headerFontSize = printerWidth === 58 ? '14px' : '15px';
-        const titleFontSize = printerWidth === 58 ? '17px' : '18px';
-        const smallFontSize = printerWidth === 58 ? '10px' : '11px';
+        const is58 = printerWidth === 58;
+        const pageCanvasWidthMm = is58 ? 48 : 72;
+        const printableContentWidthMm = is58 ? 44 : 66;
+        const pageCanvasWidth = `${pageCanvasWidthMm}mm`;
+        const printableContentWidth = `${printableContentWidthMm}mm`;
+        const sidePadding = is58 ? '1mm' : '1.5mm';
+        const baseFontSize = is58 ? '11.5px' : '12.5px';
+        const headerFontSize = is58 ? '13px' : '14px';
+        const titleFontSize = is58 ? '15.5px' : '17px';
+        const smallFontSize = is58 ? '9.5px' : '10.5px';
 
         const iframe = document.createElement('iframe');
         iframe.setAttribute('aria-hidden', 'true');
         iframe.style.position = 'fixed';
         iframe.style.top = '0';
         iframe.style.left = '-10000px';
-        iframe.style.width = paperWidth;
-        iframe.style.height = diag.isMobile ? 'auto' : '600px';
+        iframe.style.width = pageCanvasWidth;
+        iframe.style.height = diag.isMobile ? 'auto' : '120px';
         iframe.style.opacity = '0';
         iframe.style.border = '0';
         iframe.style.margin = '0';
@@ -140,11 +143,13 @@ export const printThermalElement = (
 <head>
   <meta charset="UTF-8" />
   <title>Cupom</title>
-  <style>
+  <style id="thermal-page-size-style">
     @page {
       margin: 0 !important;
-      size: ${paperWidth} auto;
+      size: ${pageCanvasWidth} 297mm;
     }
+  </style>
+  <style>
     *, *::before, *::after {
       box-sizing: border-box !important;
       -webkit-print-color-adjust: exact !important;
@@ -153,8 +158,8 @@ export const printThermalElement = (
     html, body {
       margin: 0 !important;
       padding: 0 !important;
-      width: ${paperWidth} !important;
-      max-width: ${paperWidth} !important;
+      width: ${pageCanvasWidth} !important;
+      max-width: ${pageCanvasWidth} !important;
       height: auto !important;
       min-height: 0 !important;
       max-height: none !important;
@@ -167,7 +172,7 @@ export const printThermalElement = (
     #thermal-receipt-container {
       display: block !important;
       position: static !important;
-      width: 100% !important;
+      width: ${printableContentWidth} !important;
       max-width: ${printableContentWidth} !important;
       margin: 0 auto !important;
       padding: 0 !important;
@@ -190,6 +195,7 @@ export const printThermalElement = (
       white-space: normal !important;
       font-weight: 700 !important;
       box-sizing: border-box !important;
+      max-width: 100% !important;
     }
     .receipt-header {
       text-align: center;
@@ -255,6 +261,7 @@ export const printThermalElement = (
     table {
       display: table !important;
       width: 100% !important;
+      max-width: 100% !important;
       border-collapse: collapse !important;
     }
     thead {
@@ -291,6 +298,29 @@ export const printThermalElement = (
                         ...invokeDiag,
                         context,
                     });
+                }
+
+                try {
+                    const contentTarget = (doc.getElementById('thermal-content') || doc.getElementById('thermal-receipt-container') || doc.body) as HTMLElement | null;
+                    const measuredHeightPx = Math.max(
+                        contentTarget?.getBoundingClientRect().height || 0,
+                        contentTarget?.scrollHeight || 0,
+                        doc.body?.scrollHeight || 0,
+                        160
+                    );
+                    const computedHeightMm = Math.max(60, Math.ceil((measuredHeightPx * 25.4) / 96) + 12);
+                    const pageStyleEl = doc.getElementById('thermal-page-size-style');
+                    if (pageStyleEl) {
+                        pageStyleEl.textContent = `@page { margin: 0 !important; size: ${pageCanvasWidth} ${computedHeightMm}mm !important; }`;
+                    }
+                    if (!diag.isMobile) {
+                        iframe.style.height = `${Math.ceil(measuredHeightPx) + 40}px`;
+                    }
+                    if (doc.body) {
+                        void doc.body.offsetHeight;
+                    }
+                } catch (measureErr) {
+                    console.warn(`${tag} Falha ao calcular altura dinâmica de @page; mantendo fallback.`, measureErr);
                 }
 
                 try {
