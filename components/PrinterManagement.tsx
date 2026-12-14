@@ -1042,7 +1042,7 @@ export const PrinterManagement: React.FC<PrinterManagementProps> = ({ restaurant
                     </div>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {printers.map(printer => {
                         const typeInfo = DEFAULT_PRINTER_TYPES.find(t => t.type === printer.type) || DEFAULT_PRINTER_TYPES[3];
                         const isCurrentStation = currentStationId === printer.id;
@@ -1051,7 +1051,7 @@ export const PrinterManagement: React.FC<PrinterManagementProps> = ({ restaurant
                         return (
                             <div 
                                 key={printer.id} 
-                                className={`bg-white rounded-2xl border-2 transition-all p-5 flex flex-col justify-between shadow-xs ${
+                                className={`bg-white rounded-2xl border-2 transition-all p-5 flex flex-col justify-between shadow-xs min-w-0 overflow-hidden ${
                                     isCurrentStation ? 'border-orange-500 ring-2 ring-orange-200' : 'border-gray-200 hover:border-orange-300'
                                 }`}
                             >
@@ -1141,23 +1141,23 @@ export const PrinterManagement: React.FC<PrinterManagementProps> = ({ restaurant
                                 </div>
 
                                 {/* Botões de Ação */}
-                                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                                <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                                     <button
                                         type="button"
                                         onClick={() => handleTestPrint(printer)}
-                                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 active:scale-95 shadow-2xs"
+                                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 active:scale-95 shadow-2xs whitespace-nowrap"
                                         title={`Disparar teste de impressão direto na impressora "${printer.name}"`}
                                     >
                                         <span>🖨️</span> Testar Impressão
                                     </button>
 
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex flex-wrap items-center gap-1.5 ml-auto">
                                         {!printer.isDefault && (
                                             <button
                                                 type="button"
                                                 disabled={isUpdatingDefault}
                                                 onClick={() => handleSetDefaultPrinter(printer.id)}
-                                                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg text-xs font-black transition-all flex items-center gap-1 active:scale-95 shadow-2xs disabled:opacity-50"
+                                                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg text-xs font-black transition-all flex items-center gap-1 active:scale-95 shadow-2xs disabled:opacity-50 whitespace-nowrap"
                                                 title={`Definir "${printer.name}" como a impressora padrão automática`}
                                             >
                                                 <span>⭐</span> Tornar Padrão
@@ -1166,17 +1166,17 @@ export const PrinterManagement: React.FC<PrinterManagementProps> = ({ restaurant
                                         <button
                                             type="button"
                                             onClick={() => handleOpenEdit(printer)}
-                                            className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition-all active:scale-95"
+                                            className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition-all active:scale-95 whitespace-nowrap"
                                         >
                                             Editar
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => handleDeletePrinter(printer)}
-                                            className="px-2 py-1.5 text-red-600 hover:bg-red-50 rounded-lg text-xs font-bold transition-all"
+                                            className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-bold transition-all active:scale-95 whitespace-nowrap"
                                             title="Excluir impressora"
                                         >
-                                            🗑️
+                                            🗑️ Excluir
                                         </button>
                                     </div>
                                 </div>
