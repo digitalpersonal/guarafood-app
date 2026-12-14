@@ -29,11 +29,11 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
 
     const paperSize = `${printerWidth}mm`;
 
-    const sidePadding = printerWidth === 58 ? '1mm' : '2mm';
-    const baseFontSize = printerWidth === 58 ? '13px' : '14px';
-    const headerFontSize = printerWidth === 58 ? '14px' : '15px';
-    const titleFontSize = printerWidth === 58 ? '17px' : '19px';
-    const smallFontSize = printerWidth === 58 ? '11px' : '12px';
+    const sidePadding = printerWidth === 58 ? '1mm' : '1.5mm';
+    const baseFontSize = printerWidth === 58 ? '11.5px' : '12.5px';
+    const headerFontSize = printerWidth === 58 ? '13px' : '14px';
+    const titleFontSize = printerWidth === 58 ? '15.5px' : '17px';
+    const smallFontSize = printerWidth === 58 ? '9.5px' : '10.5px';
     const lineHeight = printerWidth === 58 ? '1.2' : '1.15';
 
     const safePaymentMethod = order.paymentMethod || 'A Combinar';
@@ -367,7 +367,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                                         textTransform: 'uppercase', 
                                         fontSize: headerFontSize, 
                                         paddingBottom: '3px', 
-                                        paddingRight: '4px', 
+                                        paddingRight: '3px', 
                                         fontWeight: '900'
                                     }}>
                                         {qty}x {item.name} {item.sizeName && `(${item.sizeName})`} {item.weight && item.isKiloItem && `(${Number(item.weight).toFixed(3)}kg)`}
@@ -379,7 +379,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                                         whiteSpace: 'nowrap', 
                                         paddingBottom: '3px', 
                                         fontWeight: '900',
-                                        width: '60px'
+                                        width: printerWidth === 58 ? '50px' : '58px'
                                     }}>
                                         {(Number(item.price || 0) * qty).toFixed(2)}
                                     </td>
@@ -411,7 +411,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                 {printMode === 'full' && (
                     <>
                         <div className="section-divider"></div>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: baseFontSize }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: baseFontSize, tableLayout: 'fixed' }}>
                             <tbody>
                                 <tr>
                                     <td style={{ textAlign: 'left', paddingBottom: '2px' }}>SUBTOTAL:</td>
