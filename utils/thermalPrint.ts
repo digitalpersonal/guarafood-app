@@ -76,15 +76,15 @@ export const printThermalElement = (
         }
 
         const is58 = printerWidth === 58;
-        const pageCanvasWidthMm = is58 ? 48 : 72;
-        const printableContentWidthMm = is58 ? 44 : 66;
+        const pageCanvasWidthMm = is58 ? 44 : 64;
+        const printableContentWidthMm = is58 ? 42 : 62;
         const pageCanvasWidth = `${pageCanvasWidthMm}mm`;
         const printableContentWidth = `${printableContentWidthMm}mm`;
-        const sidePadding = is58 ? '1mm' : '1.5mm';
-        const baseFontSize = is58 ? '11.5px' : '12.5px';
-        const headerFontSize = is58 ? '13px' : '14px';
-        const titleFontSize = is58 ? '15.5px' : '17px';
-        const smallFontSize = is58 ? '9.5px' : '10.5px';
+        const sidePadding = is58 ? '0.5mm' : '1mm';
+        const baseFontSize = is58 ? '9.5px' : '10.5px';
+        const headerFontSize = is58 ? '10.5px' : '11.5px';
+        const titleFontSize = is58 ? '13px' : '14px';
+        const smallFontSize = is58 ? '8.5px' : '9px';
 
         const iframe = document.createElement('iframe');
         iframe.setAttribute('aria-hidden', 'true');
