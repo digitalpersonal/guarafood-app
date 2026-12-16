@@ -43,7 +43,7 @@ const normalizeOrder = (data: any): Order => {
         deliveryFee: data.delivery_fee,
         payment_id: data.payment_id,
         payment_details: data.payment_details,
-        paymentStatus: data.payment_status || 'paid',
+        paymentStatus: data.payment_status || (data.status === 'Aguardando Pagamento' ? 'pending' : 'paid'),
         tableNumber: data.table_number || data.customer_address?.tableNumber,
         comandaNumber: data.comanda_number || data.customer_address?.comandaNumber,
         paymentHistory: data.payment_history || data.payment_details?.history || [],
@@ -264,6 +264,7 @@ export interface NewOrderData {
     tableNumber?: string;
     comandaNumber?: string;
     status?: OrderStatus;
+    paymentStatus?: 'paid' | 'pending' | 'partial';
     mensalistaId?: string; // NEW: Para pedidos de mensalistas
     pointsRedeemed?: number; // NEW: Pontos de fidelidade resgatados
     preorderInfo?: string;
@@ -283,6 +284,11 @@ export const createOrder = async (
             comandaNumber: orderData.comandaNumber
         };
         
+        const isAwaitingOrUnverifiedPix =
+            orderData.status === 'Aguardando Pagamento' ||
+            (orderData.paymentMethod || '').toLowerCase().includes('comprovante');
+        const resolvedPaymentStatus = orderData.paymentStatus ?? ((isTable || isAwaitingOrUnverifiedPix) ? 'pending' : 'paid');
+
         const newOrderPayload = {
             customer_name: orderData.customerName,
             customer_phone: orderData.customerPhone,
@@ -302,7 +308,7 @@ export const createOrder = async (
             table_number: orderData.tableNumber,
             comanda_number: orderData.comandaNumber,
             status: orderData.status || 'Novo Pedido', 
-            payment_status: isTable ? 'pending' : 'paid',
+            payment_status: resolvedPaymentStatus,
             timestamp: new Date().toISOString(),
             mensalista_id: orderData.mensalistaId, // NEW
             preorder_info: orderData.preorderInfo || '',
