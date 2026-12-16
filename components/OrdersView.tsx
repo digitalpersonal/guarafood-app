@@ -169,7 +169,7 @@ const OrderCard: React.FC<{
     }, [order.status, order.timestamp]);
 
     const safeCustomerName = order.customerName || 'Cliente';
-    const isPixPaid = (order.paymentMethod || '').toLowerCase().includes('pix') && order.paymentStatus === 'paid';
+    const isPixPaid = (order.paymentMethod || '').toLowerCase().includes('pix') && order.paymentStatus === 'paid' && order.status !== 'Aguardando Pagamento';
     const isPickup = !order.customerAddress || order.customerAddress.street === 'Retirada no Local';
 
     const handleConfirmAndUpdate = async (message: string, newStatus: OrderStatus) => {

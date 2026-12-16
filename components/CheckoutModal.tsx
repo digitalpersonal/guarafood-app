@@ -506,21 +506,19 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
 
         } catch (err: any) {
             console.error("Pix Auto Error:", err);
-            if (restaurant.manualPixKey) {
-                setPixError(err.message || 'Erro ao conectar gateway Pix');
+            const errMsg = typeof err?.message === 'string' ? err.message : '';
+            const isGatewayNotConfigured = errMsg.includes('não configurad');
+
+            // Só usa Pix Manual se o restaurante NÃO tiver gateway automático configurado.
+            // Nunca cria pedido antecipado antes do cliente confirmar o pagamento.
+            if (restaurant.manualPixKey && isGatewayNotConfigured) {
+                setPixError(null);
                 setIsManualPix(true);
                 setCurrentStep('PIX_PAYMENT');
-                try {
-                    const fallbackOrderData = buildOrderData("Pix (Comprovante via WhatsApp)");
-                    const fallbackOrder = await createOrder(fallbackOrderData);
-                    setSuccessfulOrder(fallbackOrder);
-                    persistOrderIdGlobally(fallbackOrder.id);
-                    clearCart();
-                } catch (saveErr) {
-                    console.warn("Aviso ao pré-cadastrar pedido Pix manual:", saveErr);
-                }
             } else {
-                setPixError(`Erro ao gerar Pix: ${err.message}. Tente outra forma.`);
+                setIsManualPix(false);
+                setPixError(`Erro ao gerar Pix: ${errMsg || 'Falha de comunicação'}. Tente novamente ou escolha outra forma.`);
+                setCurrentStep('PIX_PAYMENT');
             }
         } finally {
             setIsSubmitting(false);
@@ -670,7 +668,8 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
             paymentMethod: pm, customerAddress, wantsSachets, 
             changeFor: (!isNaN(changeValue) && changeValue > 0) ? changeValue : undefined, 
             mensalistaId, pointsRedeemed,
-            status: pm === 'Pix' ? 'Aguardando Pagamento' : 'Novo Pedido',
+            status: pm.toLowerCase().includes('pix') ? 'Aguardando Pagamento' : 'Novo Pedido',
+            paymentStatus: pm.toLowerCase().includes('pix') ? 'pending' : 'paid',
             preorderInfo: restaurant.hasPreorderMode 
                 ? `ENTREGA PROGRAMADA: ${restaurant.preorderDeliveryDay || 'Data Combinada'} • ${restaurant.preorderDeliveryTime || ''}`
                 : undefined,
@@ -678,13 +677,12 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
     }
 
     const handleConfirmManualPix = async () => {
-        if (successfulOrder) {
-            clearCart();
-            setCurrentStep('SUCCESS');
-        } else {
-            const orderData = buildOrderData("Pix (Comprovante via WhatsApp)");
-            await handlePayOnDelivery(orderData);
-        }
+        if (isSubmittingRef.current) return;
+        isSubmittingRef.current = true;
+        const orderData = buildOrderData("Pix (Comprovante via WhatsApp)");
+        orderData.status = 'Aguardando Pagamento';
+        orderData.paymentStatus = 'pending';
+        await handlePayOnDelivery(orderData);
     };
 
     const handleSubmitDetails = async (e: React.FormEvent) => {
@@ -1451,7 +1449,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                     </div>
                 )}
                 
-                {(currentStep === 'SUMMARY' || currentStep === 'DETAILS' || (currentStep === 'PIX_PAYMENT' && !isManualPix)) && (
+                {(currentStep === 'SUMMARY' || currentStep === 'DETAILS' || currentStep === 'PIX_PAYMENT') && (
                     <div className="mt-auto p-4 border-t bg-gray-50 rounded-b-lg flex justify-between items-center bg-white sticky bottom-0 z-10">
                         <button type="button" onClick={handlePrevStep} className="px-5 py-2.5 rounded-lg bg-gray-200 text-gray-800 font-semibold text-sm active:scale-90 transition-transform">{currentStep === 'SUMMARY' ? 'Fechar' : 'Voltar'}</button>
                         
@@ -1480,9 +1478,9 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, restaura
                                 </button>
                             )}
 
-                            {currentStep === 'PIX_PAYMENT' && !isManualPix && (
+                            {currentStep === 'PIX_PAYMENT' && (
                                 <button 
-                                    onClick={() => setCurrentStep('DETAILS')} 
+                                    onClick={handleBackFromPix} 
                                     type="button"
                                     className="mt-1 bg-gray-500 text-white font-bold py-2.5 px-8 rounded-lg shadow-lg text-sm active:scale-95 transition-all"
                                 >

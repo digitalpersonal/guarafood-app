@@ -37,7 +37,12 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
     const lineHeight = printerWidth === 58 ? '1.2' : '1.15';
 
     const safePaymentMethod = order.paymentMethod || 'A Combinar';
-    const isPixPaid = safePaymentMethod.toLowerCase().includes('pix') && order.paymentStatus === 'paid';
+    const pmLower = safePaymentMethod.toLowerCase();
+    const isPixMethod = pmLower.includes('pix');
+    const isPaidOrder = order.paymentStatus === 'paid' && order.status !== 'Aguardando Pagamento';
+    const isAutoAppPixPaid = isPixMethod && isPaidOrder && !pmLower.includes('comprovante');
+    const isManualPixConfirmed = isPixMethod && isPaidOrder && pmLower.includes('comprovante');
+    const isPixPending = isPixMethod && !isPaidOrder;
     
     const isPickup = !order.customerAddress || 
                      !order.customerAddress.street ||
@@ -455,7 +460,9 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                                     )}
                                 </div>
                             )}
-                            {isPixPaid && <div style={{ fontSize: smallFontSize, marginTop: '2px', fontWeight: '900' }}>(PAGO PELO APP)</div>}
+                            {isAutoAppPixPaid && <div style={{ fontSize: smallFontSize, marginTop: '2px', fontWeight: '900' }}>(PAGO PELO APP)</div>}
+                            {isManualPixConfirmed && <div style={{ fontSize: smallFontSize, marginTop: '2px', fontWeight: '900' }}>(PIX CONFIRMADO)</div>}
+                            {isPixPending && <div style={{ fontSize: smallFontSize, marginTop: '2px', fontWeight: '900' }}>(AGUARDANDO CONFIRMACAO PIX)</div>}
                         </div>
                     </>
                 )}
