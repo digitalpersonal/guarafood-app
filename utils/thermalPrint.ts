@@ -137,16 +137,42 @@ export const printThermalElement = (
                 return;
             }
 
+            // Pré-medição síncrona para que o @page já nasça com a altura exata na primeira leitura do navegador
+            let preComputedHeightMm = 120;
+            try {
+                const probe = document.createElement('div');
+                probe.setAttribute('aria-hidden', 'true');
+                probe.style.position = 'fixed';
+                probe.style.top = '0';
+                probe.style.left = '-10000px';
+                probe.style.width = printableContentWidth;
+                probe.style.maxWidth = printableContentWidth;
+                probe.style.visibility = 'hidden';
+                probe.style.pointerEvents = 'none';
+                probe.style.fontFamily = 'Arial, Helvetica, sans-serif';
+                probe.style.fontSize = baseFontSize;
+                probe.style.lineHeight = '1.15';
+                probe.style.padding = `0mm ${sidePadding} 1mm ${sidePadding}`;
+                probe.style.boxSizing = 'border-box';
+                probe.innerHTML = cleanHtml;
+                document.body.appendChild(probe);
+                const probeHeightPx = Math.max(probe.getBoundingClientRect().height || 0, probe.scrollHeight || 0, 120);
+                document.body.removeChild(probe);
+                preComputedHeightMm = Math.max(40, Math.ceil((probeHeightPx * 25.4) / 96) + 4);
+            } catch {
+                preComputedHeightMm = 120;
+            }
+
             doc.open();
             doc.write(`<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Cupom</title>
+  <title></title>
   <style id="thermal-page-size-style">
     @page {
-      margin: 0 !important;
-      size: ${pageCanvasWidth} 297mm;
+      size: ${pageCanvasWidth} ${preComputedHeightMm}mm;
+      margin: 0;
     }
   </style>
   <style>
@@ -178,14 +204,18 @@ export const printThermalElement = (
       padding: 0 !important;
       background: #ffffff !important;
       color: #000000 !important;
+      break-after: avoid !important;
+      page-break-after: avoid !important;
     }
     #thermal-content {
       width: 100% !important;
       max-width: ${printableContentWidth} !important;
       margin: 0 auto !important;
-      padding: 1mm ${sidePadding} 4mm ${sidePadding} !important;
+      padding: 0mm ${sidePadding} 1mm ${sidePadding} !important;
       color: #000000 !important;
       box-sizing: border-box !important;
+      break-after: avoid !important;
+      page-break-after: avoid !important;
     }
     #thermal-content * {
       color: #000000 !important;
@@ -306,15 +336,15 @@ export const printThermalElement = (
                         contentTarget?.getBoundingClientRect().height || 0,
                         contentTarget?.scrollHeight || 0,
                         doc.body?.scrollHeight || 0,
-                        160
+                        120
                     );
-                    const computedHeightMm = Math.max(60, Math.ceil((measuredHeightPx * 25.4) / 96) + 12);
+                    const computedHeightMm = Math.max(40, Math.ceil((measuredHeightPx * 25.4) / 96) + 4);
                     const pageStyleEl = doc.getElementById('thermal-page-size-style');
-                    if (pageStyleEl) {
-                        pageStyleEl.textContent = `@page { margin: 0 !important; size: ${pageCanvasWidth} ${computedHeightMm}mm !important; }`;
+                    if (pageStyleEl && computedHeightMm !== preComputedHeightMm) {
+                        pageStyleEl.textContent = `@page { size: ${pageCanvasWidth} ${computedHeightMm}mm; margin: 0; }`;
                     }
                     if (!diag.isMobile) {
-                        iframe.style.height = `${Math.ceil(measuredHeightPx) + 40}px`;
+                        iframe.style.height = `${Math.ceil(measuredHeightPx) + 16}px`;
                     }
                     if (doc.body) {
                         void doc.body.offsetHeight;
