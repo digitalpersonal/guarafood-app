@@ -104,7 +104,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
 
                 @media print {
                     @page {
-                        margin: 0 !important;
+                        margin: 0;
                         size: ${paperSize};
                     }
                     
@@ -170,7 +170,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                         width: 100% !important;
                         max-width: ${paperSize} !important;
                         margin: 0 !important;
-                        padding: 1mm ${sidePadding} 6mm ${sidePadding} !important;
+                        padding: 0mm ${sidePadding} 1mm ${sidePadding} !important;
                         box-sizing: border-box !important;
                     }
 
