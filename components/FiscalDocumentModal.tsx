@@ -1,11 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { Order } from '../types';
+import type { Order, CustomerFiscalAddress } from '../types';
 
 interface FiscalDocumentModalProps {
     isOpen: boolean;
     onClose: () => void;
     order: Order | null;
-    onConfirm: (document: string | null, customerName?: string, customDescription?: string, customPrice?: number) => void;
+    onConfirm: (
+        document: string | null,
+        customerName?: string,
+        customDescription?: string,
+        customPrice?: number,
+        fiscalAddress?: CustomerFiscalAddress | null
+    ) => void;
     actionLabel?: string;
 }
 
@@ -58,6 +64,14 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
     const [nameValue, setNameValue] = useState<string>('');
     const [descriptionValue, setDescriptionValue] = useState<string>('');
     const [priceValue, setPriceValue] = useState<string>('');
+    const [showAddressFields, setShowAddressFields] = useState<boolean>(false);
+    const [addrStreet, setAddrStreet] = useState<string>('');
+    const [addrNumber, setAddrNumber] = useState<string>('');
+    const [addrComplement, setAddrComplement] = useState<string>('');
+    const [addrNeighborhood, setAddrNeighborhood] = useState<string>('');
+    const [addrCity, setAddrCity] = useState<string>('');
+    const [addrState, setAddrState] = useState<string>('');
+    const [addrZipCode, setAddrZipCode] = useState<string>('');
     const [errorMsg, setErrorMsg] = useState<string>('');
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -70,6 +84,19 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
             const firstItemName = order.items?.[0]?.name || 'Refeição';
             setDescriptionValue(firstItemName);
             setPriceValue(order.totalPrice ? order.totalPrice.toFixed(2) : '0.00');
+
+            const savedAddr = order.customerFiscalAddress || order.payment_details?.fiscal?.address;
+            setAddrStreet(savedAddr?.street || '');
+            setAddrNumber(savedAddr?.number || '');
+            setAddrComplement(savedAddr?.complement || '');
+            setAddrNeighborhood(savedAddr?.neighborhood || '');
+            setAddrCity(savedAddr?.city || '');
+            setAddrState(savedAddr?.state || '');
+            setAddrZipCode(savedAddr?.zipCode || '');
+            const hasSavedAddr = Boolean(
+                savedAddr && Object.values(savedAddr).some((v) => typeof v === 'string' && v.trim().length > 0)
+            );
+            setShowAddressFields(hasSavedAddr);
 
             setChoice(initialDoc ? 'yes' : 'no');
             setErrorMsg('');
@@ -102,6 +129,45 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
         if (formatted) setChoice('yes');
     };
 
+    const formatCep = (value: string): string => {
+        const digits = value.replace(/\D/g, '').slice(0, 8);
+        if (digits.length <= 5) return digits;
+        return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+    };
+
+    const hasRealDeliveryAddress = Boolean(
+        order.customerAddress?.street &&
+        !['Retirada no Local', 'Consumo Local', 'Salão'].some((lbl) =>
+            order.customerAddress!.street.toLowerCase().includes(lbl.toLowerCase())
+        )
+    );
+
+    const handleCopyDeliveryAddress = () => {
+        if (!order.customerAddress) return;
+        setAddrStreet(order.customerAddress.street || '');
+        setAddrNumber(order.customerAddress.number || '');
+        setAddrComplement(order.customerAddress.complement || '');
+        setAddrNeighborhood(order.customerAddress.neighborhood || '');
+        if (order.customerAddress.zipCode && order.customerAddress.zipCode !== '00000-000') {
+            setAddrZipCode(formatCep(order.customerAddress.zipCode));
+        }
+        setShowAddressFields(true);
+    };
+
+    const buildOptionalFiscalAddress = (): CustomerFiscalAddress | null => {
+        const candidate: CustomerFiscalAddress = {
+            street: addrStreet.trim() || undefined,
+            number: addrNumber.trim() || undefined,
+            complement: addrComplement.trim() || undefined,
+            neighborhood: addrNeighborhood.trim() || undefined,
+            city: addrCity.trim() || undefined,
+            state: addrState.trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || undefined,
+            zipCode: addrZipCode.trim() || undefined,
+        };
+        const hasAny = Object.values(candidate).some((v) => Boolean(v));
+        return hasAny ? candidate : null;
+    };
+
     const handleProceedWithDoc = () => {
         const clean = documentValue.replace(/\D/g, '');
         if (clean.length > 0) {
@@ -117,12 +183,19 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
 
         const parsedPrice = parseFloat(priceValue.replace(',', '.')) || order.totalPrice;
         const docToPass = choice === 'yes' && clean.length > 0 ? documentValue : null;
-        onConfirm(docToPass, nameValue.trim() || order.customerName, descriptionValue.trim() || order.items?.[0]?.name || 'Refeição', parsedPrice);
+        const addrToPass = choice === 'yes' ? buildOptionalFiscalAddress() : null;
+        onConfirm(
+            docToPass,
+            nameValue.trim() || order.customerName,
+            descriptionValue.trim() || order.items?.[0]?.name || 'Refeição',
+            parsedPrice,
+            addrToPass
+        );
     };
 
     const handleProceedWithoutDoc = () => {
         const parsedPrice = parseFloat(priceValue.replace(',', '.')) || order.totalPrice;
-        onConfirm(null, nameValue.trim() || order.customerName, descriptionValue.trim() || order.items?.[0]?.name || 'Refeição', parsedPrice);
+        onConfirm(null, nameValue.trim() || order.customerName, descriptionValue.trim() || order.items?.[0]?.name || 'Refeição', parsedPrice, null);
     };
 
     const cleanDigits = documentValue.replace(/\D/g, '');
@@ -298,9 +371,131 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
                                     type="text"
                                     value={nameValue}
                                     onChange={(e) => setNameValue(e.target.value)}
-                                    placeholder="Ex: João da Silva"
+                                    placeholder="Ex: João da Silva ou Razão Social"
                                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600"
                                 />
+                            </div>
+
+                            <div className="pt-2 border-t border-gray-100 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAddressFields((prev) => !prev)}
+                                        className="text-[11px] font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer"
+                                    >
+                                        <span>{showAddressFields ? '▾' : '▸'}</span>
+                                        <span>Endereço do Cliente na Nota (Opcional)</span>
+                                    </button>
+                                    {hasRealDeliveryAddress && (
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyDeliveryAddress}
+                                            className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                        >
+                                            Usar endereço da entrega
+                                        </button>
+                                    )}
+                                </div>
+
+                                {showAddressFields && (
+                                    <div className="space-y-2 bg-gray-50 p-3 rounded-xl border border-gray-200 animate-fadeIn">
+                                        <div className="grid grid-cols-12 gap-2">
+                                            <div className="col-span-8">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    Rua / Logradouro
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={addrStreet}
+                                                    onChange={(e) => setAddrStreet(e.target.value)}
+                                                    placeholder="Ex: Rua Principal"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                            <div className="col-span-4">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    Número
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={addrNumber}
+                                                    onChange={(e) => setAddrNumber(e.target.value)}
+                                                    placeholder="Ex: 100"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    Complemento
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={addrComplement}
+                                                    onChange={(e) => setAddrComplement(e.target.value)}
+                                                    placeholder="Sala, Bloco..."
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    Bairro
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={addrNeighborhood}
+                                                    onChange={(e) => setAddrNeighborhood(e.target.value)}
+                                                    placeholder="Ex: Centro"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-12 gap-2">
+                                            <div className="col-span-6">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    Município / Cidade
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={addrCity}
+                                                    onChange={(e) => setAddrCity(e.target.value)}
+                                                    placeholder="Ex: Guaranésia"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                            <div className="col-span-2">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    UF
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    maxLength={2}
+                                                    value={addrState}
+                                                    onChange={(e) => setAddrState(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2))}
+                                                    placeholder="MG"
+                                                    className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-center uppercase text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                            <div className="col-span-4">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                                                    CEP
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    maxLength={9}
+                                                    value={addrZipCode}
+                                                    onChange={(e) => setAddrZipCode(formatCep(e.target.value))}
+                                                    placeholder="00000-000"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}

@@ -103,6 +103,17 @@ export const FiscalDanfeReceipt: React.FC<FiscalDanfeReceiptProps> = ({
     const cleanDoc = order.customerDocument ? order.customerDocument.replace(/\D/g, '') : '';
     const docLabel = cleanDoc.length === 14 ? 'CNPJ' : 'CPF';
 
+    const fiscalAddr = order.customerFiscalAddress || fiscalMeta?.address;
+    const formattedFiscalAddress = useMemo(() => {
+        if (!fiscalAddr || typeof fiscalAddr !== 'object') return '';
+        const streetPart = [fiscalAddr.street, fiscalAddr.number].filter(Boolean).join(', ');
+        const compPart = fiscalAddr.complement ? `${fiscalAddr.complement}` : '';
+        const neighPart = fiscalAddr.neighborhood ? `${fiscalAddr.neighborhood}` : '';
+        const cityState = [fiscalAddr.city, fiscalAddr.state].filter(Boolean).join('/');
+        const zipPart = fiscalAddr.zipCode ? `CEP ${fiscalAddr.zipCode}` : '';
+        return [streetPart, compPart, neighPart, cityState, zipPart].filter(Boolean).join(' - ');
+    }, [fiscalAddr]);
+
     return (
         <div
             className={`fiscal-danfe-ticket ${className}`}
@@ -290,6 +301,11 @@ export const FiscalDanfeReceipt: React.FC<FiscalDanfeReceiptProps> = ({
                 </div>
                 {order.customerName && (
                     <div style={{ fontWeight: 700 }}>NOME: {sanitizeFiscalText(order.customerName).toUpperCase()}</div>
+                )}
+                {formattedFiscalAddress && (
+                    <div style={{ fontWeight: 700, wordBreak: 'break-word' }}>
+                        END: {sanitizeFiscalText(formattedFiscalAddress).toUpperCase()}
+                    </div>
                 )}
             </div>
 

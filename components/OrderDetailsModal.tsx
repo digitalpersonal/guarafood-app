@@ -195,23 +195,34 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ order, onClose, p
         setIsFiscalDocModalOpen(true);
     };
 
-    const handleConfirmFiscalDoc = async (document: string | null, customerName?: string, customDesc?: string, customPrice?: number) => {
+    const handleConfirmFiscalDoc = async (document: string | null, customerName?: string, customDesc?: string, customPrice?: number, fiscalAddress?: any) => {
         setIsFiscalDocModalOpen(false);
         const finalPrice = customPrice !== undefined && !isNaN(customPrice) ? customPrice : currentOrder.totalPrice;
         const finalItems = customDesc ? [{ ...currentOrder.items?.[0], name: customDesc, price: finalPrice, quantity: 1 }] : currentOrder.items;
+        const nextFiscalMeta = { ...(currentOrder.payment_details?.fiscal || {}) };
+        if (fiscalAddress) {
+            nextFiscalMeta.address = fiscalAddress;
+        } else {
+            delete nextFiscalMeta.address;
+        }
 
         let orderForFiscal: Order = {
             ...currentOrder,
             customerDocument: document || undefined,
+            customerFiscalAddress: fiscalAddress || undefined,
             customerName: customerName || currentOrder.customerName,
             totalPrice: finalPrice,
             subtotal: finalPrice,
-            items: finalItems
+            items: finalItems,
+            payment_details: {
+                ...(currentOrder.payment_details || {}),
+                fiscal: nextFiscalMeta,
+            },
         };
         setCurrentOrder(orderForFiscal);
 
         try {
-            await updateOrderCustomerDocument(currentOrder.id, document, customerName);
+            await updateOrderCustomerDocument(currentOrder.id, document, customerName, fiscalAddress ?? null, currentOrder.payment_details);
         } catch (err) {
             console.warn('Erro ao atualizar CPF/CNPJ no banco:', err);
         }

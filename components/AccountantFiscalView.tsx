@@ -1811,12 +1811,18 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                     isOpen={Boolean(orderForCpfEdit)}
                     onClose={() => setOrderForCpfEdit(null)}
                     order={orderForCpfEdit}
-                    onConfirm={(doc, name, customDesc, customPrice) => {
+                    onConfirm={(doc, name, customDesc, customPrice, fiscalAddress) => {
                         const target = orderForCpfEdit;
                         setOrderForCpfEdit(null);
                         if (!target) return;
                         const finalPrice = customPrice !== undefined && !isNaN(customPrice) ? customPrice : target.totalPrice;
                         const finalItems = customDesc ? [{ name: customDesc, price: finalPrice, quantity: 1 }] : target.items;
+                        const nextFiscalMeta = { ...(target.payment_details?.fiscal || {}) };
+                        if (fiscalAddress) {
+                            nextFiscalMeta.address = fiscalAddress;
+                        } else {
+                            delete nextFiscalMeta.address;
+                        }
 
                         setMonthlyOrders(prev =>
                             prev.map(o =>
@@ -1824,18 +1830,23 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                     ? {
                                           ...o,
                                           customerDocument: doc || undefined,
+                                          customerFiscalAddress: fiscalAddress || undefined,
                                           customerName: name || o.customerName,
                                           totalPrice: finalPrice,
                                           subtotal: finalPrice,
-                                          items: finalItems
+                                          items: finalItems,
+                                          payment_details: {
+                                              ...(o.payment_details || {}),
+                                              fiscal: nextFiscalMeta,
+                                          },
                                       }
                                     : o
                             )
                         );
-                        updateOrderCustomerDocument(target.id, doc, name)
+                        updateOrderCustomerDocument(target.id, doc, name, fiscalAddress ?? null, target.payment_details)
                             .then(() => {
                                 addToast({
-                                    message: `CPF/CNPJ do pedido ${formatOrderNumber(target)} atualizado!`,
+                                    message: `Dados fiscais do pedido ${formatOrderNumber(target)} atualizados!`,
                                     type: 'success',
                                 });
                             })

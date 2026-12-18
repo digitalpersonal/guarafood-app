@@ -1349,24 +1349,35 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                     isOpen={Boolean(orderForFiscalDoc)}
                     onClose={() => setOrderForFiscalDoc(null)}
                     order={orderForFiscalDoc}
-                    onConfirm={async (doc, name, customDesc, customPrice) => {
+                    onConfirm={async (doc, name, customDesc, customPrice, fiscalAddress) => {
                         const targetOrder = orderForFiscalDoc;
                         setOrderForFiscalDoc(null);
                         if (!targetOrder) return;
                         const finalPrice = customPrice !== undefined && !isNaN(customPrice) ? customPrice : targetOrder.totalPrice;
                         const finalItems = customDesc ? [{ ...targetOrder.items?.[0], name: customDesc, price: finalPrice, quantity: 1 }] : targetOrder.items;
+                        const nextFiscalMeta = { ...(targetOrder.payment_details?.fiscal || {}) };
+                        if (fiscalAddress) {
+                            nextFiscalMeta.address = fiscalAddress;
+                        } else {
+                            delete nextFiscalMeta.address;
+                        }
 
                         let updated: Order = {
                             ...targetOrder,
                             customerDocument: doc || undefined,
+                            customerFiscalAddress: fiscalAddress || undefined,
                             customerName: name || targetOrder.customerName,
                             totalPrice: finalPrice,
                             subtotal: finalPrice,
-                            items: finalItems
+                            items: finalItems,
+                            payment_details: {
+                                ...(targetOrder.payment_details || {}),
+                                fiscal: nextFiscalMeta,
+                            },
                         };
 
                         try {
-                            await updateOrderCustomerDocument(targetOrder.id, doc, name);
+                            await updateOrderCustomerDocument(targetOrder.id, doc, name, fiscalAddress ?? null, targetOrder.payment_details);
                         } catch (err) {
                             console.warn('Erro ao atualizar CPF/CNPJ no banco:', err);
                         }
