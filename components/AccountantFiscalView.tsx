@@ -1824,6 +1824,7 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                             delete nextFiscalMeta.address;
                         }
 
+                        const isOverridden = Boolean(customDesc || (customPrice !== undefined && !isNaN(customPrice)));
                         setMonthlyOrders(prev =>
                             prev.map(o =>
                                 o.id === target.id
@@ -1833,7 +1834,7 @@ const AccountantFiscalView: React.FC<AccountantFiscalViewProps> = ({ restaurant,
                                           customerFiscalAddress: fiscalAddress || undefined,
                                           customerName: name || o.customerName,
                                           totalPrice: finalPrice,
-                                          subtotal: finalPrice,
+                                          subtotal: isOverridden ? finalPrice : o.subtotal,
                                           items: finalItems,
                                           payment_details: {
                                               ...(o.payment_details || {}),

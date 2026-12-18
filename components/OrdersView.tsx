@@ -1362,13 +1362,14 @@ const OrdersView: React.FC<OrdersViewProps> = ({ orders, printerWidth = 80, onPr
                             delete nextFiscalMeta.address;
                         }
 
+                        const isOverridden = Boolean(customDesc || (customPrice !== undefined && !isNaN(customPrice)));
                         let updated: Order = {
                             ...targetOrder,
                             customerDocument: doc || undefined,
                             customerFiscalAddress: fiscalAddress || undefined,
                             customerName: name || targetOrder.customerName,
                             totalPrice: finalPrice,
-                            subtotal: finalPrice,
+                            subtotal: isOverridden ? finalPrice : targetOrder.subtotal,
                             items: finalItems,
                             payment_details: {
                                 ...(targetOrder.payment_details || {}),

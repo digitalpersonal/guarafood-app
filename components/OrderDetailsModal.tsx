@@ -206,13 +206,14 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ order, onClose, p
             delete nextFiscalMeta.address;
         }
 
+        const isOverridden = Boolean(customDesc || (customPrice !== undefined && !isNaN(customPrice)));
         let orderForFiscal: Order = {
             ...currentOrder,
             customerDocument: document || undefined,
             customerFiscalAddress: fiscalAddress || undefined,
             customerName: customerName || currentOrder.customerName,
             totalPrice: finalPrice,
-            subtotal: finalPrice,
+            subtotal: isOverridden ? finalPrice : currentOrder.subtotal,
             items: finalItems,
             payment_details: {
                 ...(currentOrder.payment_details || {}),

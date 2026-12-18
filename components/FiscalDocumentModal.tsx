@@ -62,6 +62,7 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
     const [choice, setChoice] = useState<'yes' | 'no'>('yes');
     const [documentValue, setDocumentValue] = useState<string>('');
     const [nameValue, setNameValue] = useState<string>('');
+    const [overrideAsSingleItem, setOverrideAsSingleItem] = useState<boolean>(false);
     const [descriptionValue, setDescriptionValue] = useState<string>('');
     const [priceValue, setPriceValue] = useState<string>('');
     const [showAddressFields, setShowAddressFields] = useState<boolean>(false);
@@ -81,6 +82,7 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
             setDocumentValue(formatCpfCnpj(initialDoc));
             setNameValue(order.customerName || '');
             
+            setOverrideAsSingleItem(false);
             const firstItemName = order.items?.[0]?.name || 'Refeição';
             setDescriptionValue(firstItemName);
             setPriceValue(order.totalPrice ? order.totalPrice.toFixed(2) : '0.00');
@@ -184,18 +186,22 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
         const parsedPrice = parseFloat(priceValue.replace(',', '.')) || order.totalPrice;
         const docToPass = choice === 'yes' && clean.length > 0 ? documentValue : null;
         const addrToPass = choice === 'yes' ? buildOptionalFiscalAddress() : null;
+        const customDescToPass = overrideAsSingleItem ? (descriptionValue.trim() || undefined) : undefined;
+        const customPriceToPass = overrideAsSingleItem ? parsedPrice : undefined;
         onConfirm(
             docToPass,
             nameValue.trim() || order.customerName,
-            descriptionValue.trim() || order.items?.[0]?.name || 'Refeição',
-            parsedPrice,
+            customDescToPass,
+            customPriceToPass,
             addrToPass
         );
     };
 
     const handleProceedWithoutDoc = () => {
         const parsedPrice = parseFloat(priceValue.replace(',', '.')) || order.totalPrice;
-        onConfirm(null, nameValue.trim() || order.customerName, descriptionValue.trim() || order.items?.[0]?.name || 'Refeição', parsedPrice, null);
+        const customDescToPass = overrideAsSingleItem ? (descriptionValue.trim() || undefined) : undefined;
+        const customPriceToPass = overrideAsSingleItem ? parsedPrice : undefined;
+        onConfirm(null, nameValue.trim() || order.customerName, customDescToPass, customPriceToPass, null);
     };
 
     const cleanDigits = documentValue.replace(/\D/g, '');
@@ -230,45 +236,80 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
                         <span>Emitir Nota Fiscal</span>
                     </h3>
                     <p className="text-xs text-blue-100 mt-1">
-                        Confirme o CPF/CNPJ, edite a descrição do item e o valor antes da impressão.
+                        Confirme os itens do pedido e informe CPF/CNPJ (e endereço opcional) antes da emissão.
                     </p>
                 </div>
 
                 {/* Body */}
                 <div className="p-5 sm:p-6 space-y-4 bg-gray-50/50 overflow-y-auto flex-grow">
-                    {/* Edição de Item e Valor */}
+                    {/* Itens da Nota Fiscal (todos os itens do pedido por padrão) */}
                     <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
-                        <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide flex items-center gap-1.5">
-                            <span>✏️</span>
-                            <span>Editar Item e Valor a Ser Impreso:</span>
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                            <div className="sm:col-span-8">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-wide block mb-1">
-                                    Descrição do Item:
-                                </label>
-                                <input
-                                    type="text"
-                                    value={descriptionValue}
-                                    onChange={(e) => setDescriptionValue(e.target.value)}
-                                    placeholder="Ex: Refeição, Lanche, etc."
-                                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600"
-                                />
-                            </div>
-                            <div className="sm:col-span-4">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-wide block mb-1">
-                                    Valor Total (R$):
-                                </label>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={priceValue}
-                                    onChange={(e) => setPriceValue(e.target.value)}
-                                    placeholder="0.00"
-                                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 font-mono"
-                                />
-                            </div>
+                        <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide flex items-center gap-1.5">
+                                <span>🧾</span>
+                                <span>Itens na Nota Fiscal ({(order.items || []).length}):</span>
+                            </h4>
+                            <button
+                                type="button"
+                                onClick={() => setOverrideAsSingleItem((prev) => !prev)}
+                                className="text-[10px] font-bold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer"
+                            >
+                                {overrideAsSingleItem ? 'Usar todos os itens' : 'Substituir por item único'}
+                            </button>
                         </div>
+
+                        {!overrideAsSingleItem ? (
+                            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                {(order.items && order.items.length > 0) ? order.items.map((item, idx) => {
+                                    const qty = Number(item.quantity || 1);
+                                    const unit = Number(item.price || 0);
+                                    return (
+                                        <div key={item.id || idx} className="flex items-start justify-between gap-2 text-xs text-gray-800 border-b border-dashed border-gray-100 pb-1 last:border-b-0 last:pb-0">
+                                            <span className="font-semibold leading-snug">
+                                                {qty}x {item.name}{item.sizeName ? ` (${item.sizeName})` : ''}
+                                            </span>
+                                            <span className="font-mono font-bold text-gray-900 whitespace-nowrap">
+                                                R$ {(unit * qty).toFixed(2)}
+                                            </span>
+                                        </div>
+                                    );
+                                }) : (
+                                    <p className="text-xs text-gray-500">Nenhum item listado neste pedido.</p>
+                                )}
+                                <div className="flex items-center justify-between pt-1.5 border-t border-gray-200 text-xs font-black text-gray-900">
+                                    <span>Total do Pedido</span>
+                                    <span className="font-mono">R$ {Number(order.totalPrice || 0).toFixed(2)}</span>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                <div className="sm:col-span-8">
+                                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-wide block mb-1">
+                                        Descrição Única do Item:
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={descriptionValue}
+                                        onChange={(e) => setDescriptionValue(e.target.value)}
+                                        placeholder="Ex: Refeição, Lanche, etc."
+                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                    />
+                                </div>
+                                <div className="sm:col-span-4">
+                                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-wide block mb-1">
+                                        Valor Total (R$):
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        value={priceValue}
+                                        onChange={(e) => setPriceValue(e.target.value)}
+                                        placeholder="0.00"
+                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 font-mono"
+                                    />
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Botões de Decisão Sim / Não para CPF */}
@@ -504,7 +545,12 @@ export const FiscalDocumentModal: React.FC<FiscalDocumentModalProps> = ({
                     <div className="bg-purple-50/60 p-3 rounded-xl border border-purple-100 text-xs text-purple-900 flex items-center gap-2">
                         <span>💡</span>
                         <span>
-                            Resumo: Item <strong className="font-bold">"{descriptionValue || 'Refeição'}"</strong> no valor de <strong className="font-bold">R$ {parseFloat(priceValue || '0').toFixed(2)}</strong> {choice === 'yes' && cleanDigits.length >= 11 ? `para ${documentValue}` : '(Sem CPF)'}
+                            {overrideAsSingleItem ? (
+                                <>Resumo: Item único <strong className="font-bold">"{descriptionValue || 'Refeição'}"</strong> no valor de <strong className="font-bold">R$ {parseFloat(priceValue || '0').toFixed(2)}</strong></>
+                            ) : (
+                                <>Resumo: <strong className="font-bold">{(order.items || []).length} {(order.items || []).length === 1 ? 'item' : 'itens'} do pedido</strong> no valor total de <strong className="font-bold">R$ {Number(order.totalPrice || 0).toFixed(2)}</strong></>
+                            )}{' '}
+                            {choice === 'yes' && cleanDigits.length >= 11 ? `para ${documentValue}` : '(Sem CPF)'}
                         </span>
                     </div>
                 </div>
