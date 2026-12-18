@@ -93,11 +93,11 @@ export const FiscalDanfeReceipt: React.FC<FiscalDanfeReceiptProps> = ({
         }
     }, [qrPayload]);
 
-    const baseFontSize = is58mm ? '10px' : '11px';
-    const headerFontSize = is58mm ? '11.5px' : '13px';
-    const smallFontSize = is58mm ? '9px' : '10px';
-    const microFontSize = is58mm ? '8.5px' : '9.5px';
-    const totalFontSize = is58mm ? '12.5px' : '14px';
+    const baseFontSize = is58mm ? '11px' : '11px';
+    const headerFontSize = is58mm ? '12.5px' : '13px';
+    const smallFontSize = is58mm ? '10px' : '10px';
+    const microFontSize = is58mm ? '9px' : '9.5px';
+    const totalFontSize = is58mm ? '13.5px' : '14px';
     const qrDisplaySize = is58mm ? 110 : 132;
 
     const cleanDoc = order.customerDocument ? order.customerDocument.replace(/\D/g, '') : '';

@@ -30,10 +30,10 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
     const paperSize = printerWidth === 58 ? '44mm' : '64mm';
 
     const sidePadding = printerWidth === 58 ? '0.5mm' : '1mm';
-    const baseFontSize = printerWidth === 58 ? '9.5px' : '10.5px';
-    const headerFontSize = printerWidth === 58 ? '10.5px' : '11.5px';
-    const titleFontSize = printerWidth === 58 ? '13px' : '14px';
-    const smallFontSize = printerWidth === 58 ? '8.5px' : '9px';
+    const baseFontSize = printerWidth === 58 ? '10.5px' : '10.5px';
+    const headerFontSize = printerWidth === 58 ? '11.5px' : '11.5px';
+    const titleFontSize = printerWidth === 58 ? '14px' : '14px';
+    const smallFontSize = printerWidth === 58 ? '9.5px' : '9px';
     const lineHeight = printerWidth === 58 ? '1.2' : '1.15';
 
     const safePaymentMethod = order.paymentMethod || 'A Combinar';
@@ -384,7 +384,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                                         whiteSpace: 'nowrap', 
                                         paddingBottom: '3px', 
                                         fontWeight: '900',
-                                        width: printerWidth === 58 ? '42px' : '48px'
+                                        width: printerWidth === 58 ? '46px' : '48px'
                                     }}>
                                         {(Number(item.price || 0) * qty).toFixed(2)}
                                     </td>
@@ -420,18 +420,18 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                             <tbody>
                                 <tr>
                                     <td style={{ textAlign: 'left', paddingBottom: '2px' }}>SUBTOTAL:</td>
-                                    <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '70px' : '84px' }}>R$ {displaySubtotal.toFixed(2)}</td>
+                                    <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '74px' : '84px' }}>R$ {displaySubtotal.toFixed(2)}</td>
                                 </tr>
                                 {!isPickup && (
                                     <tr>
                                         <td style={{ textAlign: 'left', paddingBottom: '2px' }}>TAXA ENTREGA:</td>
-                                        <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '70px' : '84px' }}>R$ {Number(order.deliveryFee || 0).toFixed(2)}</td>
+                                        <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '74px' : '84px' }}>R$ {Number(order.deliveryFee || 0).toFixed(2)}</td>
                                     </tr>
                                 )}
                                 {Number(order.discountAmount || 0) > 0 && (
                                     <tr>
                                         <td style={{ textAlign: 'left', paddingBottom: '2px' }}>DESCONTO:</td>
-                                        <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '70px' : '84px' }}>- R$ {Number(order.discountAmount).toFixed(2)}</td>
+                                        <td style={{ textAlign: 'right', paddingBottom: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '74px' : '84px' }}>- R$ {Number(order.discountAmount).toFixed(2)}</td>
                                     </tr>
                                 )}
                                 <tr>
@@ -439,7 +439,7 @@ const PrintableOrder: React.FC<PrintableOrderProps> = ({ order, printerWidth = 8
                                 </tr>
                                 <tr>
                                     <td style={{ textAlign: 'left', fontSize: titleFontSize, fontWeight: '900', paddingTop: '2px' }}>TOTAL:</td>
-                                    <td style={{ textAlign: 'right', fontSize: titleFontSize, fontWeight: '900', paddingTop: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '70px' : '84px' }}>R$ {displayTotal.toFixed(2)}</td>
+                                    <td style={{ textAlign: 'right', fontSize: titleFontSize, fontWeight: '900', paddingTop: '2px', whiteSpace: 'nowrap', width: printerWidth === 58 ? '74px' : '84px' }}>R$ {displayTotal.toFixed(2)}</td>
                                 </tr>
                             </tbody>
                         </table>
