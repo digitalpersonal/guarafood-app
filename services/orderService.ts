@@ -1,5 +1,5 @@
 
-import type { Order, OrderStatus, CartItem, PaymentEntry } from '../types';
+import type { Order, OrderStatus, CartItem, PaymentEntry, CustomerFiscalAddress } from '../types';
 import { supabase, handleSupabaseError } from './api';
 import { retryWithExponentialBackoff, type RetryOptions } from '../utils/retry';
 
@@ -26,6 +26,7 @@ const normalizeOrder = (data: any): Order => {
         customerName: data.customer_name,
         customerPhone: data.customer_phone,
         customerDocument: data.customer_cpf || data.customer_document || data.customerDocument || data.payment_details?.customer_cpf || data.payment_details?.customer_document || null,
+        customerFiscalAddress: fiscalMeta?.address || undefined,
         fiscalExport,
         customerAddress: data.customer_address,
         wantsSachets: wantsSachets,
@@ -461,12 +462,51 @@ export const updateOrderFiscalExport = async (orderId: string, fiscalExport: boo
     });
 };
 
-export const updateOrderCustomerDocument = async (orderId: string, document: string | null, customerName?: string): Promise<void> => {
+export const updateOrderCustomerDocument = async (
+    orderId: string,
+    document: string | null,
+    customerName?: string,
+    fiscalAddress?: CustomerFiscalAddress | null,
+    existingPaymentDetails?: any
+): Promise<void> => {
     return retryWithExponentialBackoff(async () => {
         const cleanDoc = document ? document.trim() : null;
         const updatePayload: any = { customer_cpf: cleanDoc };
         if (customerName && customerName.trim()) {
             updatePayload.customer_name = customerName.trim();
+        }
+        if (fiscalAddress !== undefined) {
+            let baseDetails = existingPaymentDetails;
+            if (!baseDetails || typeof baseDetails !== 'object') {
+                const { data: currentRow } = await supabase
+                    .from('orders')
+                    .select('payment_details')
+                    .eq('id', orderId)
+                    .maybeSingle();
+                baseDetails = currentRow?.payment_details || {};
+            }
+            const nextFiscal = { ...(baseDetails?.fiscal || {}) };
+            const hasAddressData = Boolean(
+                fiscalAddress &&
+                Object.values(fiscalAddress).some((v) => typeof v === 'string' && v.trim().length > 0)
+            );
+            if (hasAddressData && fiscalAddress) {
+                nextFiscal.address = {
+                    street: fiscalAddress.street?.trim() || undefined,
+                    number: fiscalAddress.number?.trim() || undefined,
+                    complement: fiscalAddress.complement?.trim() || undefined,
+                    neighborhood: fiscalAddress.neighborhood?.trim() || undefined,
+                    city: fiscalAddress.city?.trim() || undefined,
+                    state: fiscalAddress.state?.trim().toUpperCase().slice(0, 2) || undefined,
+                    zipCode: fiscalAddress.zipCode?.trim() || undefined,
+                };
+            } else {
+                delete nextFiscal.address;
+            }
+            updatePayload.payment_details = {
+                ...(baseDetails && typeof baseDetails === 'object' ? baseDetails : {}),
+                fiscal: nextFiscal,
+            };
         }
         const { error } = await supabase.from('orders').update(updatePayload).eq('id', orderId);
         if (error) {

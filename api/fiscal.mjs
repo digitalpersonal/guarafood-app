@@ -567,6 +567,27 @@ async function handleEmitNfe(rawBody) {
       if (order.customerName) payload.nome_destinatario = String(order.customerName).trim().slice(0, 60);
     }
 
+    if (cleanCustomerDoc.length === 11 || cleanCustomerDoc.length === 14) {
+      const fiscalAddr = order.customerFiscalAddress || order.payment_details?.fiscal?.address || null;
+      if (fiscalAddr && typeof fiscalAddr === "object") {
+        const street = String(fiscalAddr.street || "").trim();
+        const number = String(fiscalAddr.number || "").trim();
+        const complement = String(fiscalAddr.complement || "").trim();
+        const neighborhood = String(fiscalAddr.neighborhood || "").trim();
+        const city = String(fiscalAddr.city || "").trim();
+        const state = String(fiscalAddr.state || "").trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2);
+        const zip = String(fiscalAddr.zipCode || "").replace(/\D/g, "").slice(0, 8);
+
+        if (street) payload.logradouro_destinatario = street.slice(0, 60);
+        if (number) payload.numero_destinatario = number.slice(0, 60);
+        if (complement) payload.complemento_destinatario = complement.slice(0, 60);
+        if (neighborhood) payload.bairro_destinatario = neighborhood.slice(0, 60);
+        if (city) payload.municipio_destinatario = city.slice(0, 60);
+        if (state.length === 2) payload.uf_destinatario = state;
+        if (zip.length === 8) payload.cep_destinatario = zip;
+      }
+    }
+
     const authHeader = `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`;
     const response = await fetchWithTimeout(
       `${baseUrl}?ref=${encodeURIComponent(ref)}`,

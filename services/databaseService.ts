@@ -133,6 +133,7 @@ const normalizeOrder = (data: any): Order => {
         customerName: data.customer_name,
         customerPhone: data.customer_phone,
         customerDocument: data.customer_cpf || data.customer_document || data.customerDocument || data.payment_details?.customer_cpf || data.payment_details?.customer_document || null,
+        customerFiscalAddress: fiscalMeta?.address || undefined,
         customerAddress: data.customer_address,
         items: data.items,
         totalPrice: data.total_price,

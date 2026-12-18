@@ -319,6 +319,16 @@ export interface PaymentEntry {
     timestamp: string;
 }
 
+export interface CustomerFiscalAddress {
+  street?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+}
+
 export interface Order {
   id: string;
   order_number?: number; // NEW: Sequential number from DB
@@ -327,6 +337,7 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   customerDocument?: string;
+  customerFiscalAddress?: CustomerFiscalAddress;
   fiscalExport?: boolean;
   customerAddress?: {
     zipCode: string;
